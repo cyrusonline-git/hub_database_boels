@@ -47,6 +47,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/launcher', [LauncherController::class, 'index'])->name('launcher');
     Route::get('/launcher/zoek', [LauncherController::class, 'search'])->middleware('throttle:60,1')->name('launcher.search');
     Route::get('/launcher/badges', [LauncherController::class, 'badges'])->middleware('throttle:60,1')->name('launcher.badges');
+    // Handleidingen per app en rol (Wim 29-11-2026)
+    Route::get('/handleidingen', [\App\Http\Controllers\HandleidingController::class, 'index'])->name('handleidingen.index');
+    Route::get('/handleidingen/{app}/{doc?}', [\App\Http\Controllers\HandleidingController::class, 'index'])
+        ->where(['app' => '[a-z0-9_-]+', 'doc' => '[a-z0-9_-]+'])->name('handleidingen.show');
 
     // Rekentools — voor iedereen
     Route::view('/tools/generator', 'tools.generator')->name('tools.generator');

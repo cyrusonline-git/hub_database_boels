@@ -138,6 +138,16 @@
             @if($isAdmin && $quickLinks->isNotEmpty())
                 <a href="{{ url('/admin/handige-links') }}" class="small mt-2 d-inline-block"><i class="bi bi-pencil"></i> links beheren</a>
             @endif
+            {{-- Handleidingen per app en rol (Wim 29-11-2026) --}}
+            <div class="link-cat mt-2">Handleidingen</div>
+            <a href="{{ route('handleidingen.index') }}" class="side-link">
+                <i class="bi bi-journal-text"></i>
+                <span class="flex-grow-1">
+                    Handleidingen
+                    <span class="d-block small text-muted">Per app en per rol: hoe werkt het?</span>
+                </span>
+                <i class="bi bi-chevron-right small text-muted"></i>
+            </a>
             <hr class="my-2">
             <a href="{{ route('password.change') }}" class="side-link"><i class="bi bi-key"></i><span class="flex-grow-1">Wachtwoord wijzigen</span></a>
         </div>
