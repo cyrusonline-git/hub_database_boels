@@ -473,13 +473,14 @@ function viewCalc(){
         rung('Inkoopprijs <span class="hint">(incl. DOT, excl. vrachtwagenheffing)</span>', money(res.inkoopTransport), 'sum') +
         rung('Marge <b>+'+pct(S.marge)+'</b>', money(res.margeBedrag)) +
       '</div>' +
-      '<div class="headline"><div><div class="k">Transporttarief excl. btw</div></div><div class="v">'+money(res.verkoop)+'</div></div>' +
+      '<div class="headline"><div style="flex:1;min-width:0"><div class="k">Transporttarief excl. btw</div></div><div class="v">'+money(res.verkoop)+'</div></div>' +
       (res.heffing.geldt
-        ? '<div class="headline" style="margin-top:10px;background:var(--panel-2);border-left-color:var(--harbour)"><div><div class="k">Vrachtwagenheffing (km-heffing) excl. btw</div><div class="hint" style="font-size:12.5px;color:var(--ink-3)">' +
+        ? '<div class="headline" style="margin-top:10px"><div style="flex:1;min-width:0"><div class="k">Vrachtwagenheffing (km-heffing) excl. btw</div></div><div class="v">'+money(res.heffing.bedrag)+'</div>' +
+          '<div class="hint" style="flex-basis:100%;margin-top:-8px;font-size:12.5px;color:var(--ink-3)">' +
             (res.heffing.bron === 'km'
               ? 'KM-heffing volgens de tabel (postcodegebied '+esc(res.km.gebied)+(res.km.bron==='uitzondering'?', havengebied':'')+'), hoger dan het minimum van '+money(res.heffing.minimum)
               : 'KM-heffing volgens de tabel is '+money(res.heffing.km)+', lager dan het minimum: vast bedrag per rit') +
-            ' — apart op de bon, geen marge</div></div><div class="v" style="font-size:22px">'+money(res.heffing.bedrag)+'</div></div>'
+            ' — apart op de bon, geen marge</div></div>'
         : '<div class="footnotes" style="margin-top:10px"><span>Vrachtwagenheffing (km-heffing) niet van toepassing op dit transportmiddel (alleen vrachtwagens, id vanaf '+res.vwh.vanafMiddelId+').</span></div>') +
       '<a class="btn btn-primary" style="margin-top:14px;display:inline-flex;align-items:center;gap:8px;text-decoration:none" target="_blank" href="'+aanvraagUrl(res, pcNum)+'">→ Transport aanvragen in de planner</a>' +
       '<div class="footnotes">' + notitiesVoorWeergave().map(function(n){ return '<span>'+esc(n)+'</span>'; }).join('') + '</div>';
