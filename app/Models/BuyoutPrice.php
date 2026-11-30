@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Afkoopprijs per subgroep (Import Engine → "Afkoopprijzen"). De mutators vangen de vorm van de lijst op:
- * "12345 - omschrijving" → omschrijving, "op aanvraag" → on_request, "27.200000000000003" / "1.234,56" → bedrag.
+ * "12345 - omschrijving" → omschrijving, "op aanvraag" → on_request, "27.200000000000003" / "23.376" / "1.234,56" → bedrag.
  */
 class BuyoutPrice extends Model
 {
@@ -35,19 +35,36 @@ class BuyoutPrice extends Model
     {
         $raw = trim((string) $v);
         $this->attributes['price_raw'] = $raw === '' ? null : mb_substr($raw, 0, 50);
-        $s = str_replace(['€', ' '], '', $raw);
-        if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $s)) {
-            $s = str_replace(['.', ','], ['', '.'], $s);      // 1.234,56
-        } elseif (preg_match('/^-?\d+,\d+$/', $s)) {
-            $s = str_replace(',', '.', $s);                   // 1234,56
-        }
-        if ($s !== '' && is_numeric($s)) {
-            $this->attributes['price'] = round((float) $s, 2);
+        $s = self::bedragUitTekst($raw);
+        if ($s !== null) {
+            $this->attributes['price'] = round($s, 2);
             $this->attributes['on_request'] = false;
         } else {
             $this->attributes['price'] = null;
             $this->attributes['on_request'] = $raw !== '';    // "op aanvraag" (of andere tekst)
         }
+    }
+
+    /**
+     * Tekst uit de lijst → bedrag, of null (bv. "op aanvraag"). Wim 30-11-2026: een getal uit Excel komt binnen als
+     * "23.376" (= 23,376) — een punt zonder komma is dus een DECIMAALteken. Alleen met een komma ("1.234,56") of met
+     * meerdere punten ("1.234.567") zijn punten duizendtallen. Eerder werd "23.376" als 23.376,00 gelezen.
+     */
+    public static function bedragUitTekst(?string $raw): ?float
+    {
+        $s = str_replace(['€', ' ', "\u{00A0}"], '', trim((string) $raw));
+        if ($s === '') {
+            return null;
+        }
+        if (preg_match('/^-?\d{1,3}(\.\d{3})*,\d+$/', $s)) {
+            $s = str_replace(['.', ','], ['', '.'], $s);      // 1.234,56 / 23,38
+        } elseif (preg_match('/^-?\d+,\d+$/', $s)) {
+            $s = str_replace(',', '.', $s);                   // 1234,56
+        } elseif (preg_match('/^-?\d{1,3}(\.\d{3}){2,}$/', $s)) {
+            $s = str_replace('.', '', $s);                    // 1.234.567 (meerdere punten = duizendtallen)
+        }
+
+        return is_numeric($s) ? (float) $s : null;            // 23.376 / 27.200000000000003 / 450
     }
 
     /** Afkoopprijs bij een machine- óf subgroepnummer: subgroep direct, anders via de machinelijst of de vloot. */
