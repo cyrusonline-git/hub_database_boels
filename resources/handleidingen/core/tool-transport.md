@@ -45,8 +45,9 @@ De prijs wordt van boven naar beneden opgebouwd:
 8. Bij vrachtwagens (kraanwagens, trekkers, side-loader) zie je apart de **Vrachtwagenheffing (km-heffing) excl. btw**.
    Dat is het hoogste van de KM-heffing voor het postcodegebied en het minimum van € 18 per rit. Onder het bedrag
    staat welke van de twee het is. De heffing komt apart op de bon en krijgt geen marge.
-9. **Totaal excl. btw**: transporttarief plus vrachtwagenheffing. Dit bedrag gaat als omzet mee naar de
-   transportplanner als je op **Transport aanvragen in de planner** klikt.
+
+Klik je op **Transport aanvragen in de planner**, dan gaan het transporttarief en de vrachtwagenheffing samen als
+omzet mee naar de transportplanner.
 
 Onder **Uurtarief en tijden** staan het uurtarief excl. en incl. DOT, de **Wachtkosten per kwartier** en hoeveel
 laad- en lostijd en aan- en afrijtijd in het tarief zit.
