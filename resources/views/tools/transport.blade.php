@@ -271,7 +271,8 @@ function markDirty(){ dirty = true; statusMsg=''; statusTone=''; syncSave(); }
 
 function kmCfg(){ return S.kmHeffing || {vanafMiddelId: 9, perGebied: {}, uitzonderingen: []}; }
 function vwhCfg(){ return S.vrachtwagenheffing || {bedrag: 0, vanafMiddelId: 9}; }
-/* Vaste vrachtwagenheffing per rit (Boels): alleen echte vrachtwagens (id vanaf vanafMiddelId), bovenop de KM-heffing. */
+/* Minimum vrachtwagenheffing (km-heffing) per rit (Boels, € 18): alleen echte vrachtwagens (id vanaf vanafMiddelId).
+   Onderaan staat het hoogste van dit minimum en de KM-heffing uit de tabel (Wim 30-11-2026). */
 function vrachtwagenheffingVoor(middelId){
   var v = vwhCfg(), bedrag = +v.bedrag || 0, vanaf = +v.vanafMiddelId || 9;
   var geldt = bedrag > 0 && middelId >= vanaf;
@@ -333,8 +334,8 @@ function kmHeffingVoor(middelId, bandIndex){
 }
 
 /* Excel tab "Calculator Europoort":
-   excl. DOT = basis × (1+toeslag); incl. DOT = × (1+DOT); ALL-IN (inkoop) = incl. DOT + KM-heffing;
-   verkoop = inkoop × (1+marge) [Boels-marge, niet in Excel]; uurtarief = middel.uurtarief × (1+toeslag) [× (1+DOT)]. */
+   excl. DOT = basis × (1+toeslag); incl. DOT = × (1+DOT); transporttarief = incl. DOT × (1+marge) [km-heffing telt hier NIET mee];
+   vrachtwagenheffing (km-heffing) onderaan = max(KM-heffing tabel, minimum € 18), zonder marge; kosten (planner) = incl. DOT + KM-heffing; uurtarief = middel.uurtarief × (1+toeslag) [× (1+DOT)]. */
 function bereken(jaar, middelId, postcode, periodeIdx, maand){
   var out = {ok:false};
   var bi = vindBandIndex(jaar, postcode);
@@ -352,16 +353,27 @@ function bereken(jaar, middelId, postcode, periodeIdx, maand){
   var exclDot = basis * (1 + per.toeslag);
   var inclDot = exclDot * (1 + d.dot);
   var km = kmHeffingVoor(middelId, bi);
-  var vwh = vrachtwagenheffingVoor(middelId);   // los van inkoop/verkoop (geen marge), apart getoond
-  var inkoop = inclDot + km.bedrag;
-  var verkoop = inkoop * (1 + S.marge);
+  var vwh = vrachtwagenheffingVoor(middelId);
+  // Vrachtwagenheffing (km-heffing), Wim 30-11-2026: KM-heffing en vrachtwagenheffing zijn hetzelfde. In het transporttarief
+  // telt hij niet mee (0, dus ook geen marge); onderaan staat het hoogste van de KM-heffing uit de tabel en het minimum (€ 18).
+  var heffing = {
+    geldt: km.geldt || vwh.geldt,
+    bedrag: Math.max(km.geldt ? km.bedrag : 0, vwh.geldt ? vwh.bedrag : 0),
+    km: km.geldt ? km.bedrag : 0,
+    minimum: vwh.geldt ? vwh.bedrag : 0
+  };
+  heffing.bron = heffing.km > heffing.minimum ? 'km' : 'minimum';
+  var inkoopTransport = inclDot;                 // klantberekening: heffing = 0
+  var verkoop = inkoopTransport * (1 + S.marge); // transporttarief excl. heffing
+  var inkoop = inclDot + km.bedrag;              // KOSTEN vervoerder incl. echte KM-heffing (voor de planner)
   var m = middelById(middelId);
   var uur = (m && m.uurtarief != null && !isNaN(m.uurtarief)) ? m.uurtarief * (1 + per.toeslag) : null;
   out.ok = true;
   out.basis = basis; out.periode = per; out.toeslagBedrag = exclDot - basis;
   out.dot = d.dot; out.dotSoort = d.isKoerier ? 'koerier' : 'vrachtwagen'; out.dotBron = d.bron; out.dotBedrag = inclDot - exclDot;
-  out.exclDot = exclDot; out.inclDot = inclDot; out.km = km; out.vwh = vwh;
-  out.inkoop = inkoop; out.margeBedrag = verkoop - inkoop; out.verkoop = verkoop; out.totaalInclHeffing = verkoop + vwh.bedrag;
+  out.exclDot = exclDot; out.inclDot = inclDot; out.km = km; out.vwh = vwh; out.heffing = heffing;
+  out.inkoop = inkoop; out.inkoopTransport = inkoopTransport; out.margeBedrag = verkoop - inkoopTransport; out.verkoop = verkoop;
+  out.totaalInclHeffing = verkoop + heffing.bedrag;
   out.uurtarief = uur; out.uurtariefInclDot = uur==null ? null : uur * (1 + d.dot); out.wachtKwartier = uur==null ? null : uur / 4;
   out.laadLosUur = m ? m.laadLosUur : null; out.aanAfrijUur = m ? m.aanAfrijUur : null;
   return out;
@@ -448,9 +460,9 @@ function viewCalc(){
       ? '<div class="notice notice-warn"><span class="ico">!</span><span>Postcode '+pcNum+' valt in een gat in de postcodetabel. Net als in Excel wordt het tarief van de laatste band daarvóór gebruikt ('+b[0]+'–'+b[1]+').</span></div>'
       : '';
     var chip = '<span class="band-chip">postcodeband '+b[0]+'–'+b[1]+(meta&&meta.plaats?' · '+esc(meta.plaats):'')+(meta&&meta.km!=null?' · '+meta.km+' km':'')+' · tarieven '+esc(jaar)+'</span>';
-    var kmRung = res.km.geldt
-      ? rung('KM-heffing (vrachtwagenheffing) heen en weer<br><span class="band-chip">postcodegebied '+esc(res.km.gebied)+(res.km.bron==='uitzondering'?' · havengebied, vast bedrag per band':'')+(res.km.bron?'':' · geen bedrag bekend')+'</span>', money(res.km.bedrag))
-      : rung('KM-heffing — niet van toepassing op dit transportmiddel <span class="hint">(geldt vanaf id '+(kmCfg().vanafMiddelId||9)+')</span>', money(0));
+    var kmRung = res.heffing.geldt
+      ? rung('Vrachtwagenheffing (km-heffing) <span class="hint">— telt hier niet mee, staat onderaan apart</span>', money(0))
+      : rung('Vrachtwagenheffing (km-heffing) — niet van toepassing op dit transportmiddel <span class="hint">(geldt vanaf id '+(kmCfg().vanafMiddelId||9)+')</span>', money(0));
     right =
       waarschuwing +
       '<div class="ladder">' +
@@ -458,15 +470,20 @@ function viewCalc(){
         rung('Uitvoeringstoeslag — '+esc(res.periode.naam)+' <b>'+(res.periode.toeslag?'+'+pct(res.periode.toeslag):'0%')+'</b>', money(res.toeslagBedrag)) +
         rung('Dieseltoeslag DOT '+res.dotSoort+' <b>+'+pct(res.dot)+'</b>'+(res.dotBron!=='actueel'?' <span class="band-chip">'+maandLabel(res.dotBron)+'</span>':''), money(res.dotBedrag)) +
         kmRung +
-        rung('Inkoopprijs all-in <span class="hint">(incl. DOT en KM-heffing)</span>', money(res.inkoop), 'sum') +
+        rung('Inkoopprijs <span class="hint">(incl. DOT, excl. vrachtwagenheffing)</span>', money(res.inkoopTransport), 'sum') +
         rung('Marge <b>+'+pct(S.marge)+'</b>', money(res.margeBedrag)) +
       '</div>' +
       '<div class="headline"><div><div class="k">Transporttarief excl. btw</div></div><div class="v">'+money(res.verkoop)+'</div></div>' +
-      (res.vwh.geldt
-        ? '<div class="headline" style="margin-top:10px;background:var(--panel-2);border-left-color:var(--harbour)"><div><div class="k">Vrachtwagenheffing excl. btw</div><div class="hint" style="font-size:12.5px;color:var(--ink-3)">vast bedrag per rit, apart op de bon — niet in het transporttarief, geen marge</div></div><div class="v" style="font-size:22px">'+money(res.vwh.bedrag)+'</div></div>'
-        : (vwhCfg().bedrag > 0 ? '<div class="footnotes" style="margin-top:10px"><span>Vrachtwagenheffing niet van toepassing op dit transportmiddel (alleen vrachtwagens, id vanaf '+res.vwh.vanafMiddelId+').</span></div>' : '')) +
+      (res.heffing.geldt
+        ? '<div class="headline" style="margin-top:10px;background:var(--panel-2);border-left-color:var(--harbour)"><div><div class="k">Vrachtwagenheffing (km-heffing) excl. btw</div><div class="hint" style="font-size:12.5px;color:var(--ink-3)">' +
+            (res.heffing.bron === 'km'
+              ? 'KM-heffing volgens de tabel (postcodegebied '+esc(res.km.gebied)+(res.km.bron==='uitzondering'?', havengebied':'')+'), hoger dan het minimum van '+money(res.heffing.minimum)
+              : 'KM-heffing volgens de tabel is '+money(res.heffing.km)+', lager dan het minimum: vast bedrag per rit') +
+            ' — apart op de bon, geen marge</div></div><div class="v" style="font-size:22px">'+money(res.heffing.bedrag)+'</div></div>' +
+          '<div class="headline" style="margin-top:10px"><div><div class="k">Totaal excl. btw</div><div class="hint" style="font-size:12.5px;color:var(--ink-3)">transporttarief + vrachtwagenheffing (km-heffing)</div></div><div class="v">'+money(res.totaalInclHeffing)+'</div></div>'
+        : '<div class="footnotes" style="margin-top:10px"><span>Vrachtwagenheffing (km-heffing) niet van toepassing op dit transportmiddel (alleen vrachtwagens, id vanaf '+res.vwh.vanafMiddelId+').</span></div>') +
       '<a class="btn btn-primary" style="margin-top:14px;display:inline-flex;align-items:center;gap:8px;text-decoration:none" target="_blank" href="'+aanvraagUrl(res, pcNum)+'">→ Transport aanvragen in de planner</a>' +
-      '<div class="footnotes">' + S.notities.map(function(n){ return '<span>'+esc(n)+'</span>'; }).join('') + '</div>';
+      '<div class="footnotes">' + notitiesVoorWeergave().map(function(n){ return '<span>'+esc(n)+'</span>'; }).join('') + '</div>';
 
     var uurBlok = res.uurtarief == null
       ? '<div class="notice notice-info" style="margin:0"><span class="ico">i</span><span>Voor dit transportmiddel staat geen uurtarief in de tarieventabel.</span></div>'
@@ -499,6 +516,13 @@ function viewCalc(){
     '<section class="panel"><div class="panel-head"><h2>Prijsopbouw</h2><span class="eyebrow">inkoop → verkoop</span></div><div class="panel-body">'+right+'</div></section>' +
   '</div>' + onder;
 }
+/* Voetnoten: oude notities over KM-heffing/vrachtwagenheffing (die zeiden "bovenop de KM-heffing") vervangen door de
+   huidige regel (Wim 30-11-2026). De opgeslagen dataset blijft ongewijzigd. */
+function notitiesVoorWeergave(){
+  var uit = (S.notities || []).filter(function(n){ return !/heffing/i.test(n); });
+  uit.push('Vrachtwagenheffing (km-heffing): alleen vrachtwagens (id vanaf '+(vwhCfg().vanafMiddelId||9)+'). Per rit het hoogste van de KM-heffing per postcodegebied en het minimum van '+money(vwhCfg().bedrag||0)+'; apart op de bon, zonder marge.');
+  return uit;
+}
 function rung(lbl, amt, cls){
   return '<div class="rung'+(cls?' '+cls:'')+'"><div class="lbl">'+lbl+'</div><div class="amt">'+amt+'</div></div>';
 }
@@ -510,9 +534,9 @@ function aanvraagUrl(res, postcode){
     'middel=' + encodeURIComponent(ui.middelId),
     'middel_naam=' + encodeURIComponent(middelById(ui.middelId).naam),
     'periode=' + encodeURIComponent(ui.periode),
-    'kosten=' + encodeURIComponent(res.inkoop.toFixed(2)),
-    'verkoop=' + encodeURIComponent(res.verkoop.toFixed(2)),
-    'vrachtwagenheffing=' + encodeURIComponent((res.vwh.bedrag || 0).toFixed(2)),
+    'kosten=' + encodeURIComponent(res.inkoop.toFixed(2)),                 // vervoerder incl. echte KM-heffing
+    'verkoop=' + encodeURIComponent(res.totaalInclHeffing.toFixed(2)),     // omzet = transporttarief + vrachtwagenheffing
+    'vrachtwagenheffing=' + encodeURIComponent((res.heffing.bedrag || 0).toFixed(2)),
     'bron=calculator'
   ];
   return base + '?' + q.join('&');
@@ -576,7 +600,7 @@ function viewTarieven(){
   }
 
   var uitleg = isVerkoop
-    ? '<div class="notice notice-info"><span class="ico">i</span><span>Verkooptarieven zijn berekend, niet ingevoerd: inkooptarief × (1 + DOT vrachtwagen '+pct(S.dotVracht)+') × (1 + marge '+pct(S.marge)+'). Dit volgt de prijslijst uit Excel, die voor élk middel de vrachtwagen-DOT hanteert — de calculator gebruikt wel de juiste DOT per middel en telt daar de KM-heffing en de vaste vrachtwagenheffing bij op (hier niet meegenomen).</span></div>'
+    ? '<div class="notice notice-info"><span class="ico">i</span><span>Verkooptarieven zijn berekend, niet ingevoerd: inkooptarief × (1 + DOT vrachtwagen '+pct(S.dotVracht)+') × (1 + marge '+pct(S.marge)+'). Dit volgt de prijslijst uit Excel, die voor élk middel de vrachtwagen-DOT hanteert — de calculator gebruikt wel de juiste DOT per middel en zet de vrachtwagenheffing (km-heffing) apart onderaan: het hoogste van de KM-heffing uit de tabel en het minimum per rit (hier niet meegenomen).</span></div>'
     : '<div class="notice notice-info"><span class="ico">i</span><span>Dit zijn de kale inkooptarieven per postcodeband. Toeslagen, DOT en marge komen er in de calculator bovenop. Wijzig een bedrag en sla op; iedereen met de link ziet daarna hetzelfde tarief.</span></div>';
 
   return '<section class="panel">' +
@@ -653,8 +677,8 @@ function viewInstellingen(){
         '<label for="s-dotv">DOT vrachtwagen (id vanaf '+(S.dotDrempelId+1)+')</label><input class="control" id="s-dotv" value="'+nl(S.dotVracht*100,1)+'">' +
         '<label for="s-dotgrens">DOT-grens: koerier/busje t/m middel-id</label><input class="control" id="s-dotgrens" value="'+S.dotDrempelId+'">' +
         '<label for="s-kmvanaf">KM-heffing geldt vanaf middel-id</label><input class="control" id="s-kmvanaf" value="'+(kmCfg().vanafMiddelId||9)+'">' +
-        '<label for="s-vwh">Vrachtwagenheffing per rit (€, vast; los van tarief, geen marge)</label><input class="control" id="s-vwh" value="'+nl(vwhCfg().bedrag||0)+'">' +
-        '<label for="s-vwhvanaf">Vrachtwagenheffing geldt vanaf middel-id</label><input class="control" id="s-vwhvanaf" value="'+(vwhCfg().vanafMiddelId||9)+'">' +
+        '<label for="s-vwh">Vrachtwagenheffing (km-heffing): minimum per rit (€; geldt als de KM-heffing uit de tabel lager is; geen marge)</label><input class="control" id="s-vwh" value="'+nl(vwhCfg().bedrag||0)+'">' +
+        '<label for="s-vwhvanaf">Minimum vrachtwagenheffing geldt vanaf middel-id</label><input class="control" id="s-vwhvanaf" value="'+(vwhCfg().vanafMiddelId||9)+'">' +
         '<label for="s-jaar">Actief tariefjaar in de calculator</label><select class="control" id="s-jaar">'+jaarOpt+'</select>' +
         '<label for="s-vest">Vestiging</label><input class="control" id="s-vest" style="text-align:left;font-family:inherit" value="'+esc(S.vestiging)+'">' +
       '</div>' +
@@ -669,7 +693,7 @@ function viewInstellingen(){
     '<section class="panel"><div class="panel-head"><h2>Transportmiddelen</h2></div><div class="panel-body" style="max-height:420px;overflow:auto">'+midRijen+
       '<p class="hint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink-3)">Het id bepaalt welke kolom in de tarieventabel hoort, of de koerier- of vrachtwagen-DOT geldt en of de KM-heffing meetelt. Uurtarief (excl. toeslag en DOT) en laad-/lostijd komen uit de autotypen-tabel van de Excel.</p></div></section>' +
 
-    '<section class="panel"><div class="panel-head"><h2>KM-heffing (vrachtwagenheffing)</h2><span class="eyebrow">per rit heen en weer</span></div><div class="panel-body">' +
+    '<section class="panel"><div class="panel-head"><h2>Vrachtwagenheffing (km-heffing) per postcodegebied</h2><span class="eyebrow">per rit heen en weer</span></div><div class="panel-body">' +
       '<p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2)">Geldt alleen voor transportmiddelen vanaf id '+(kh.vanafMiddelId||9)+'. Het bedrag hangt af van het 2-cijferige postcodegebied van het afleveradres (heen en weer af Europoort). Voor het havengebied (postcodegebied 31) geldt een vast bedrag per postcodeband:</p>' +
       kmUitz +
       '<p style="margin:14px 0 6px;font-size:13.5px;color:var(--ink-2)">Overige postcodegebieden:</p>' +

@@ -19,10 +19,11 @@ use Illuminate\Support\Facades\DB;
  *   kmHeffing    = alleen middel-id >= kmHeffing.vanafMiddelId:  (tab KM-heffing, heen en weer per 2-cijferig
  *                  bedrag per postcodegebied van de band,         postcodegebied; gebied 31 = vast bedrag per band)
  *                  of de uitzondering voor de band
- *   inkoop       = inclDot + kmHeffing                           ("ALL-IN" in Excel)  -> KOSTEN
- *   vrachtwagenheffing = vast bedrag per rit (Boels, € 18) voor middel-id >= vrachtwagenheffing.vanafMiddelId;
- *                  staat LOS van inkoop/verkoop (geen marge) en wordt apart onder het tarief getoond
- *   verkoop      = inkoop * (1 + marge)                          (eigen Boels-marge, niet in Excel) -> OMZET
+ *   inkoop       = inclDot + kmHeffing                           ("ALL-IN" in Excel)  -> KOSTEN vervoerder (planner)
+ *   Vrachtwagenheffing (km-heffing), Wim 30-11-2026 — KM-heffing en vrachtwagenheffing zijn hetzelfde:
+ *     heffing    = max(kmHeffing, minimum vrachtwagenheffing € 18), alleen voor vrachtwagens; ZONDER marge, apart op de bon
+ *   transporttarief = inclDot * (1 + marge)                      (km-heffing telt hier NIET mee)
+ *   verkoop      = transporttarief + heffing                     -> OMZET voor de planner (die neemt alleen kosten + verkoop over)
  *   uurtarief    = middel.uurtarief * (1 + toeslag) [* (1 + dot)] (wachturen / Z-Air / Hacon)
  */
 class TransportTarief
@@ -190,8 +191,14 @@ class TransportTarief
         $inclDot = $exclDot * (1 + $dot);
         $km = self::kmHeffing($p, $middelId, $bandIndex);
         $vwh = self::vrachtwagenheffing($p, $middelId);
-        $inkoop = $inclDot + $km['bedrag'];          // ALL-IN (Excel E12); vrachtwagenheffing staat hier los van
-        $verkoop = $inkoop * (1 + $marge);
+        $inkoop = $inclDot + $km['bedrag'];          // KOSTEN vervoerder incl. echte KM-heffing (Excel ALL-IN)
+        // Vrachtwagenheffing (km-heffing): het hoogste van de KM-heffing uit de tabel en het minimum (€ 18); geen marge
+        $heffingGeldt = $km['geldt'] || $vwh['geldt'];
+        $heffingKm = $km['geldt'] ? $km['bedrag'] : 0.0;
+        $heffingMin = $vwh['geldt'] ? $vwh['bedrag'] : 0.0;
+        $heffing = $heffingGeldt ? max($heffingKm, $heffingMin) : 0.0;
+        $transporttarief = $inclDot * (1 + $marge);  // klanttarief excl. heffing
+        $verkoop = $transporttarief + $heffing;      // OMZET totaal (planner)
 
         // Uurtarief + tijden van het middel (tab Tarieven, autotypen-tabel)
         $middel = null;
@@ -223,13 +230,17 @@ class TransportTarief
             'marge_pct' => $marge,
             'tarief_excl_dot' => round($exclDot, 2),
             'tarief_incl_dot' => round($inclDot, 2),
-            'km_heffing' => round($km['bedrag'], 2),
+            'km_heffing' => round($km['bedrag'], 2),             // KM-heffing volgens de tabel (zit in de kosten)
             'km_heffing_geldt' => $km['geldt'],
-            'vrachtwagenheffing' => round($vwh['bedrag'], 2),   // los van inkoop/verkoop, zonder marge
-            'vrachtwagenheffing_geldt' => $vwh['geldt'],
-            'totaal_incl_heffing' => round($verkoop + $vwh['bedrag'], 2), // transporttarief + vrachtwagenheffing
-            'inkoop' => round($inkoop, 2),   // KOSTEN (all-in: incl. DOT + KM-heffing)
-            'verkoop' => round($verkoop, 2), // OMZET / klant-tarief
+            'km_heffing_in_tarief' => 0.0,                         // telt niet mee in het transporttarief
+            'vrachtwagenheffing' => round($heffing, 2),            // vrachtwagenheffing (km-heffing) = max(tabel, minimum); geen marge
+            'vrachtwagenheffing_geldt' => $heffingGeldt,
+            'vrachtwagenheffing_bron' => $heffingKm > $heffingMin ? 'km-heffing' : 'minimum',
+            'vrachtwagenheffing_minimum' => round($heffingMin, 2),
+            'transporttarief' => round($transporttarief, 2),       // klanttarief excl. vrachtwagenheffing
+            'totaal_incl_heffing' => round($verkoop, 2),           // transporttarief + vrachtwagenheffing
+            'inkoop' => round($inkoop, 2),   // KOSTEN vervoerder (incl. DOT + echte KM-heffing)
+            'verkoop' => round($verkoop, 2), // OMZET totaal voor de klant (transporttarief + vrachtwagenheffing)
             'uurtarief' => $uur === null ? null : round($uur, 2),
             'uurtarief_incl_dot' => $uur === null ? null : round($uur * (1 + $dot), 2),
             'wachtkosten_kwartier' => $uur === null ? null : round($uur / 4, 2),
