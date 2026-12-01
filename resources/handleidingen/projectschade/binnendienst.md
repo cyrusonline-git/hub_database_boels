@@ -69,7 +69,10 @@ De status verandert niet en de klant krijgt geen nieuwe mail.
 
 ## Projectschades
 
-1. Een schade zonder project die toch bij een project hoort? Kies het project op de schade en klik op **Koppel & naar projecten**.
+1. Staat de machine volgens de WOW op een projectnummer, dan gaat de schade **automatisch** naar het tabblad **Projecten**.
+   Bestaat het project nog niet in Projectbeheer, dan maakt de app het aan (naam en klant uit de WOW); de naam kun je
+   daar aanpassen. Een schade die je al hebt opgepakt, of die bij een uitgezet project hoort, blijft bij jou.
+   Een schade zonder projectnummer die toch bij een project hoort? Kies het project op de schade en klik op **Koppel & naar projecten**.
 2. Open het tabblad **Projecten** en klik op **Exporteer naar Excel**. In het bestand staan de schadeomschrijving, het vastgestelde bedrag (of "Wacht op bedrag") en links naar de foto's. Die links werken 30 dagen, zonder inloggen.
 3. De projectenafdeling vult de kolom **Doorbelast** in.
 4. Klik op **Importeer doorbelasting**, kies het ingevulde bestand en klik op **Verwerk import**. De kolom **Schade #** koppelt de regels.
