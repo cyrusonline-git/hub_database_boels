@@ -74,6 +74,8 @@ De status verandert niet en de klant krijgt geen nieuwe mail.
    Bestaat het project nog niet in Projectbeheer, dan maakt de app het aan (naam en klant uit de WOW); de naam kun je
    daar aanpassen.
    Een schade zonder projectnummer die toch bij een project hoort? Kies het project op de schade en klik op **Koppel & naar projecten**.
+   Staat er per ongeluk een gewone schade op het tabblad Projecten? Vink hem aan en klik op de roze knop **Terug naar actieve schades**.
+   Hij krijgt zijn oude status terug en gaat daarna niet meer automatisch naar Projecten (tenzij je hem zelf weer koppelt).
 2. Open het tabblad **Projecten** en klik op **Exporteer naar Excel**. In het bestand staan de schadeomschrijving, het vastgestelde bedrag (of "Wacht op bedrag") en links naar de foto's. Die links werken 30 dagen, zonder inloggen.
 3. De projectenafdeling vult de kolom **Doorbelast** in.
 4. Klik op **Importeer doorbelasting**, kies het ingevulde bestand en klik op **Verwerk import**. De kolom **Schade #** koppelt de regels.
