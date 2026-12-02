@@ -20,7 +20,7 @@
         <div class="card h-100 vd-kaart"><div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-arrow-return-left text-boels me-1"></i>Op te halen</span><span class="badge {{ $vandaag['ophalen']['te_laat'] ? 'bg-danger' : 'bg-boels' }}">{{ $vandaag['ophalen']['aantal'] }}</span></div>
             <ul class="list-group list-group-flush small">
                 @forelse($vandaag['ophalen']['lijst'] as $r)
-                    <li class="list-group-item d-flex justify-content-between align-items-center py-1 {{ $r->te_laat ? 'text-danger' : '' }}"><a href="{{ $d }}/in-huur/{{ $r->contract_number }}" class="text-truncate me-2 text-decoration-none {{ $r->te_laat ? 'text-danger' : 'text-dark' }}" title="{{ $r->customer_name }}">{{ $r->customer_name }}</a><span class="text-nowrap">{{ $r->coll_date ? \Carbon\Carbon::parse($r->coll_date)->format('D j M') : '—' }} {{ $r->coll_time }}@if($r->coll_doc_printed) <i class="bi bi-printer text-success" title="bon geprint"></i>@endif</span></li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-1 {{ $r->te_laat ? 'text-danger' : '' }}"><a href="{{ $d }}/in-huur/{{ $r->contract_number }}" class="text-truncate me-2 text-decoration-none {{ $r->te_laat ? 'text-danger' : 'text-dark' }}" title="{{ $r->customer_name }}">{{ $r->customer_name }}</a><span class="text-nowrap">{{ $r->coll_date ? \Carbon\Carbon::parse($r->coll_date)->locale('nl')->translatedFormat('D j M') : '—' }} {{ $r->coll_time }}@if($r->coll_doc_printed) <i class="bi bi-printer text-success" title="bon geprint"></i>@endif</span></li>
                 @empty
                     <li class="list-group-item text-muted py-2">Niets afgemeld voor vandaag of morgen.</li>
                 @endforelse
@@ -66,14 +66,14 @@
     const w = @json($vandaag['planning_week']);
     const lbl = w.map(d => new Date(d.datum).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }));
     new Chart(document.getElementById('planningWeek'), { type: 'bar', data: { labels: lbl, datasets: [
-        { label: 'Volledig gepickt', data: w.map(d => d.volledig), backgroundColor: '#2e7d32', borderRadius: 4 },
-        { label: 'Deels', data: w.map(d => d.deels), backgroundColor: '#ef6c00', borderRadius: 4 },
-        { label: 'Nog niet', data: w.map(d => d.niets), backgroundColor: '#cfd4d9', borderRadius: 4 } ] },
+        { label: 'Volledig gepickt', data: w.map(d => d.volledig), backgroundColor: '#34c759', borderRadius: 6 },
+        { label: 'Deels', data: w.map(d => d.deels), backgroundColor: '#ff9f0a', borderRadius: 6 },
+        { label: 'Nog niet', data: w.map(d => d.niets), backgroundColor: '#d1d1d6', borderRadius: 6 } ] },
       options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 14, font: { size: 13 } } }, tooltip: { callbacks: { footer: items => 'Totaal: ' + items.reduce((t, i) => t + i.parsed.y, 0) + ' orders' } } },
         scales: { x: { stacked: true, grid: { display: false }, ticks: { font: { size: 13 } } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0, font: { size: 13 } }, title: { display: true, text: 'orders' } } } } });
     // Totaal per dag boven de staaf
     const ch = Chart.getChart('planningWeek');
-    ch.options.animation = { onComplete() { const c = ch.ctx; c.save(); c.font = 'bold 13px sans-serif'; c.fillStyle = '#333'; c.textAlign = 'center';
+    ch.options.animation = { onComplete() { const c = ch.ctx; c.save(); c.font = '600 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif'; c.fillStyle = '#1d1d1f'; c.textAlign = 'center';
       w.forEach((d, i) => { const tot = d.volledig + d.deels + d.niets; if (!tot) return; const last = [2, 1, 0].map(k => ch.getDatasetMeta(k).data[i]).find(b => b && b.height > 0) || ch.getDatasetMeta(0).data[i]; c.fillText(tot, last.x, last.y - 6); }); c.restore(); } };
     ch.update();
   } catch (e) { console.error('Grafiek', e); const c = document.getElementById('planningWeek'); if (c) c.insertAdjacentHTML('afterend', '<div class="text-danger small">Grafiek kon niet laden: ' + e.message + '</div>'); }
