@@ -70,7 +70,10 @@ Je ziet bij een project alle tabbladen.
 ## Klantportaal, klanten en mail
 
 - Tabblad **Klantportaal**: vul **Naam** en **E-mail** in en klik op **Link aanmaken**. Met **Intrekken** zet je een link uit.
-- **Klanten**: tarieven, toeslagen, facturatie en akkoordgevers per klant. Klik op **Klantafspraken opslaan**.
+- **Klanten**: tarieven, toeslagen, **werktijden per rol**, schade/vermissingen %, facturatie en akkoordgevers per klant. Klik op **Klantafspraken opslaan**.
+  - Bij **Werktijden per rol** vul je per soort arbeid de werktijd (van, tot) en de betaalde uren per dag in, apart voor ma t/m vr, zaterdag en zondag. Grijs = de standaard; vul alleen in wat afwijkt. Uren **0** = op die dag geen dienst.
+  - Wijkt een project af? Ga in het project naar het tabblad **Tarieven** en vul onder **Afwijkend voor dit project** alleen in wat anders is (werktijden, toeslagen, percentages). Met **Terug naar klantafspraken** wis je de afwijkingen.
+  - Voor geboekte uren tellen alleen de werktijden die je echt hebt ingevuld: dan is de dagdienst de werktijd van die rol en geldt overwerk pas na de afgesproken uren. Na een wijziging kun je in het tabblad **Tarieven** de nog niet goedgekeurde uren laten **herberekenen**; goedgekeurde uren blijven staan.
 - **Mail** (onder Beheer): wie welke mail krijgt, de **Testfase** (alle mail naar één adres) en **Testmail sturen**.
 
 ## Goed om te weten

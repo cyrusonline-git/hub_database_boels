@@ -29,10 +29,12 @@ Bij een project zie je de tabbladen **Overzicht**, **Materieel**, **Calculatie &
 1. Ga naar het tabblad **Calculatie & estimate**.
 2. Klik op **Nieuwe calculatie opbouwen**. De app maakt een eerste versie uit de contracten (weekhuur), de tarieven van de klant en de planning.
 3. Controleer de regels per groep: **Huur**, **Eenmalige kosten**, **Arbeid**, **Transport**, **Overige kosten** en **Schade & vermissingen**.
-4. Bij arbeid vul je zelf het aantal man, uur per dag en dagen in; de app verzint geen uren. Bij **Weeknrs** vul je de weken in, bijvoorbeeld "7-9".
+4. Bij arbeid staan de **werktijden** en de **uren per dag** per rol al klaar (uit de werktijden van de klant of het project), met een aparte regel voor de zaterdag als die rol een zaterdagdienst heeft. Jij vult het **aantal man** in; de app verzint geen bezetting. Bij **Weeknrs** vul je de weken in, bijvoorbeeld "7-9".
+   Kies je bij een regel een andere soort arbeid of een ander tijdvak (bijvoorbeeld zaterdag), dan vult de app tarief, werktijden en uren per dag opnieuw in.
+   Onderaan staan **schades** en **vermissingen** als percentage van het totale huurbedrag (standaard 4% en 6%); dat bedrag rekent zich vanzelf uit.
 5. Een regel toevoegen: klik bij de groep op **Regel**.
 6. Vul **Titel**, **Geldig tot** en eventueel onder **Teksten voor de klant** de **Toelichting** en **Voorwaarden** in.
-7. Klik op **Opslaan**. Met **Voorbeeld PDF** zie je hoe de estimate eruitziet.
+7. Klik op **Opslaan**. Met **Voorbeeld PDF** zie je hoe de estimate eruitziet: dezelfde opbouw als de Excel-estimate, met per regel werktijden, man, uur/dag, dagen, aantal, weken, tarief en totaal, en links de fase met de periode.
 
 Elke versie blijft bewaard. Alleen een concept is te bewerken. Wil je een verstuurde versie aanpassen, klik dan op **Nieuwe versie**.
 
