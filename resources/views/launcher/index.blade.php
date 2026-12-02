@@ -10,7 +10,7 @@
         --lp-vlak: #fff; --lp-vulling: rgba(120,120,128,.12); --lp-lijn: rgba(60,60,67,.14);
         --lp-ease: cubic-bezier(.32,.72,0,1);
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-        color: var(--lp-tekst); letter-spacing: -.005em; max-width: 1560px; margin: 0 auto; padding-top: .5rem;
+        color: var(--lp-tekst); letter-spacing: -.005em; padding-top: .5rem;
     }
     .lp a { color: #e65c00; text-decoration: none; }
     .lp a:hover { color: #ff6600; }
@@ -56,9 +56,15 @@
 
     /* Gegroepeerde lijst (Handige links) */
     .lp .stat-card { border: 0; border-radius: 14px; background: var(--lp-vlak); box-shadow: 0 1px 2px rgba(0,0,0,.04) !important; }
-    .link-cat { font-size: .72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--lp-tekst-3); margin: .9rem .5rem .3rem; }
+    .link-cat { font-size: .72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--lp-tekst-3); margin: 1rem .6rem .25rem; }
     .link-cat:first-child { margin-top: .2rem; }
-    .side-link { display: flex; align-items: center; gap: .7rem; padding: .5rem .55rem; border-radius: 10px; text-decoration: none; color: var(--lp-tekst) !important; font-size: .9rem; font-weight: 500; transition: background-color .15s ease; }
+    /* Volle breedte; op heel brede schermen krijgt het midden meer ruimte */
+    @media (min-width: 1700px) { .lp-zij { flex: 0 0 20%; max-width: 20%; } .lp-mid { flex: 0 0 60%; max-width: 60%; } .lp-widget { flex: 0 0 25%; max-width: 25%; } }
+    .side-link { display: flex; align-items: center; gap: .75rem; padding: .55rem .6rem; border-radius: 10px; text-decoration: none; color: var(--lp-tekst) !important; font-size: .9375rem; font-weight: 500; line-height: 1.25; transition: background-color .15s ease; }
+    .side-link > .flex-grow-1 { min-width: 0; }
+    .side-link .small.text-muted { display: block; margin-top: .15rem; font-size: .8125rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .side-link > i:last-child:not(:first-child) { color: #c7c7cc !important; font-size: .75rem; flex: 0 0 auto; }
+    .lp .stat-card > a.small { display: inline-flex; align-items: center; gap: .3rem; margin: .4rem .6rem .2rem; font-size: .8125rem; font-weight: 500; }
     .side-link:hover { background: rgba(120,120,128,.08); }
     .side-link:active { background: rgba(120,120,128,.16); }
     .side-link > i:first-child { width: 1.75rem; height: 1.75rem; border-radius: 7px; background: #ff6600; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: .95rem; flex: 0 0 auto; }
@@ -160,7 +166,7 @@
      applicatie-tegels (3 per rij), rechts de snelkoppelingen.
      Op mobiel komen de tegels bovenaan (order-classes). --}}
 <div class="row g-4 mb-4">
-    <div class="{{ $metDash ? 'col-lg-3 col-xl-2' : 'col-lg-3' }} order-2 order-lg-1">
+    <div class="col-lg-3 lp-zij order-2 order-lg-1">
         <div class="section-title">Handige links</div>
         <div class="card stat-card shadow-sm p-3 mb-3">
             @forelse($quickLinks as $category => $links)
@@ -202,7 +208,7 @@
         </div>
     </div>
 
-    <div class="{{ $metDash ? 'col-lg-6 col-xl-8' : 'col-lg-6' }} order-1 order-lg-2">
+    <div class="col-lg-6 lp-mid order-1 order-lg-2">
         @if($metDash)
         @include('launcher._kop', ['u' => $u, 'compact' => true])
         {{-- Dashboard centraal: de werkschermen van dashboard.sorai.nl --}}
@@ -258,7 +264,7 @@
         @endif
         @endif
     </div>
-    <div class="{{ $metDash ? 'col-lg-3 col-xl-2' : 'col-lg-3' }} order-3">
+    <div class="col-lg-3 lp-zij order-3">
         @if($metDash)
         <div class="section-title">Jouw applicaties</div>
         @if($apps->isEmpty())

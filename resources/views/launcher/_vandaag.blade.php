@@ -1,6 +1,6 @@
 {{-- Blok "Vandaag" op het startscherm (alleen met dashboardtoegang); $vandaag uit Overzicht::voor --}}
 @php($d = $vandaag['dashboard'])
-@php($kol = 'col-md-6 col-xl-3')
+@php($kol = 'col-md-6 lp-widget')
 @php($pick = fn ($o) => $o->pick_status === 'onbekend' ? 'nog niet in 8.7' : ($o->pick_status === 'geen_regels' ? 'geen regels' : (($o->picked + 0).'/'.($o->total + 0).' gepickt')))
 <div class="section-title text-center mt-4">Vandaag</div>
 <div class="row g-3 mb-4">
