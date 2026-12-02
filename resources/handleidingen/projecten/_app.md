@@ -12,7 +12,7 @@ Projecten is de app van Boels Industrial voor industriële projecten, zoals een 
 - **Werkvoorbereiding** – de materiaallijst per locatie en de materieelaanvraag.
 - **Contracten** – de contracten uit InspHire, met de weekhuur.
 - **Calculatie & estimate** – de begroting voor de klant, die de klant online goedkeurt met een PO-nummer.
-- **Uren** – uitvoerders vullen hun uren in, de voorman of projectleider keurt ze goed.
+- **Uren** – monteurs vullen hun uren in, de voorman of projectleider keurt ze goed.
 - **Verrekenstaat** – per week wat de klant betaalt, ter akkoord naar de klant.
 - **Retour & afsluiting** – vermissingen, schades, close-out en eindafrekening.
 
@@ -33,7 +33,7 @@ Je hebt geen apart wachtwoord nodig. Zie je de tegel niet, of krijg je "geen toe
 | Rol | Wat mag je |
 |---|---|
 | Werkvoorbereider | Materieel per locatie invoeren of de materiaallijst (Excel) uploaden en verzenden naar de administratie en binnendienst. Eigen uren boeken. |
-| Uitvoerder | Eigen uren per dag invullen en per week indienen (Mijn uren). |
+| Monteur | Eigen uren per dag invullen en per week indienen (Mijn uren). |
 | Projectleider | Calculatie en estimate maken en versturen, materieel aanvragen, team-rollen instellen, uren goedkeuren, verrekenstaat bekijken en bijwerken, vermissingen en schades verwerken. |
 | Projectmanager | Overzicht over de projecten, calculatie en estimate, klantafspraken, financieel overzicht, close-out voeren en akkoord geven. |
 | Administratie | Projecten aanmaken, projectnummer, PO en facturatie, InspHire-uploads, contracten, ZZP'ers en ploeg, verrekenstaten versturen en factureren, klantportaal-links, mailinstellingen. |

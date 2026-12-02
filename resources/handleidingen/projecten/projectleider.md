@@ -7,7 +7,7 @@ samenvatting: Je leert hoe je de calculatie opbouwt, de estimate naar de klant s
 
 ## Wat doe je met deze rol
 
-Jij leidt het project. Je maakt de calculatie en stuurt de estimate naar de klant. Tijdens de uitvoering keur je de uren van de uitvoerders goed en houd je de verrekenstaat bij. Je kunt ook materieel aanvragen, de rollen in het team instellen en vermissingen en schades verwerken.
+Jij leidt het project. Je maakt de calculatie en stuurt de estimate naar de klant. Tijdens de uitvoering keur je de uren van de monteurs goed en houd je de verrekenstaat bij. Je kunt ook materieel aanvragen, de rollen in het team instellen en vermissingen en schades verwerken.
 
 ## Zo kom je erin
 
@@ -63,7 +63,7 @@ Je kunt net als de werkvoorbereider materieel per locatie invoeren op het tabbla
 2. Je ziet de week per medewerker. Kies een andere week met de pijltjes.
 3. Vink de medewerkers aan die je wilt beoordelen.
 4. Klik op **Goedkeuren**. Of klik op **Afkeuren** en typ de reden.
-5. Goedgekeurde uren staan direct in het klantportaal en tellen mee in de verrekenstaat. Afgekeurde uren gaan terug naar de uitvoerder met jouw reden.
+5. Goedgekeurde uren staan direct in het klantportaal en tellen mee in de verrekenstaat. Afgekeurde uren gaan terug naar de monteur met jouw reden.
 6. Minder uren doorbelasten aan de klant? Klik in de cel op het potloodje, vul de doorbelaste uren in en klik op **OK**.
 
 ## Verrekenstaat bijhouden

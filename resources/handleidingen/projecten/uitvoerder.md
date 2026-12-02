@@ -1,5 +1,5 @@
 ---
-titel: Uitvoerder – je uren invullen en indienen
+titel: Monteur – je uren invullen en indienen
 rollen: uitvoerder
 volgorde: 30
 samenvatting: Je leert hoe je per dag je uren invult, de week indient en afgekeurde dagen corrigeert.
@@ -11,7 +11,7 @@ Jij werkt op het project en vult zelf je uren in. Per dag vul je je begin- en ei
 
 ## Zo kom je erin
 
-1. Klik in CORE op de tegel **Projecten**. Heb je meer rollen, kies dan **Uitvoerder**.
+1. Klik in CORE op de tegel **Projecten**. Heb je meer rollen, kies dan **Monteur**.
 2. Op je **Dashboard** zie je **Uren deze week**, **Nog indienen** en **Wacht op goedkeuring**, met je taken per project.
 3. Klik in het menu op **Mijn uren**.
 

@@ -165,7 +165,7 @@ class Handleidingen
     /** Leesbare rolnaam bij een slug. */
     public static function rolLabel(string $rol): string
     {
-        $vast = ['alle' => 'Alle rollen', 'iedereen' => 'Iedereen', 'beheer' => 'Beheer', 'bu-manager' => 'BU-manager', 'area-manager' => 'Area-manager', 'superadmin' => 'Superadmin'];
+        $vast = ['alle' => 'Alle rollen', 'iedereen' => 'Iedereen', 'beheer' => 'Beheer', 'bu-manager' => 'BU-manager', 'area-manager' => 'Area-manager', 'superadmin' => 'Superadmin', 'uitvoerder' => 'Monteur'];
 
         return $vast[$rol] ?? Str::ucfirst(str_replace('-', ' ', $rol));
     }

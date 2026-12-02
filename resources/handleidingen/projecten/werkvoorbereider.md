@@ -60,7 +60,7 @@ Is het project al in uitvoering en is er extra materieel nodig? Voeg dan een nie
 
 ## Je eigen uren
 
-Sta je in het team van een project, dan vind je je uren onder **Mijn uren** in het menu. Dat werkt hetzelfde als bij de uitvoerder: per dag invullen, **Opslaan**, en aan het eind van de week **Week indienen**.
+Sta je in het team van een project, dan vind je je uren onder **Mijn uren** in het menu. Dat werkt hetzelfde als bij de monteur: per dag invullen, **Opslaan**, en aan het eind van de week **Week indienen**.
 
 ## Goed om te weten
 
