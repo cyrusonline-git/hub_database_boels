@@ -291,7 +291,21 @@ class VoorraadCheck
             'stuks_toegekend_of_geleverd' => (int) round($huur->sum('qty')) - (int) $eigenOpen->sum('aantal'),
         ];
         $subVan = $this->subgroepVan($eigenOpen->pluck('item_number')->unique()->values()->all(), $vl);
-        $nodig = $eigenOpen->groupBy(fn ($r) => $subVan[$r['item_number']] ?? $r['item_number'])->map(fn (Collection $g, $sub) => [
+        // Open regels per contract + subgroep met leverdatum (Wim 02-12-2026): bij een project toont het Dashboard
+        // per contract, op volgorde van leverdatum, wat er nog geregeld moet worden.
+        $uit['contract_regels'] = $eigenOpen
+            ->groupBy(fn ($r) => $r['contract_number'].'|'.($subVan[$r['item_number']] ?? $r['item_number']))
+            ->map(fn (Collection $g) => [
+                'contract_number' => (string) $g->first()['contract_number'],
+                'subgroep' => (string) ($subVan[$g->first()['item_number']] ?? $g->first()['item_number']),
+                'omschrijving' => $g->first()['omschrijving'],
+                'nodig' => (int) $g->sum('aantal'),
+                'leverdatum' => $g->pluck('datum')->filter()->min(),
+                'offerte' => (bool) $g->first()['offerte'],
+            ])
+            ->sortBy(fn ($r) => ($r['leverdatum'] ?? '9999-12-31').'|'.$r['contract_number'].'|'.$r['subgroep'])
+            ->values()->all();
+        $nodig =$eigenOpen->groupBy(fn ($r) => $subVan[$r['item_number']] ?? $r['item_number'])->map(fn (Collection $g, $sub) => [
             'subgroep' => (string) $sub,
             'omschrijving' => $g->first()['omschrijving'],
             'nodig' => (int) $g->sum('aantal'),
