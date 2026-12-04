@@ -76,6 +76,31 @@ class LauncherController extends Controller
             $base = rtrim($dash->url, '/');
             $rollen = $user->is_super_admin ? ['admin'] : $user->roles()->where('application_id', $dash->id)->pluck('slug')->map(fn ($s) => str_replace('-', '_', $s))->all();
             $heeft = fn (array $toegestaan) => $user->is_super_admin || array_intersect($rollen, $toegestaan);
+            // Alleen een werkplaatsrol (monteur/werkplaatschef): geen dashboardtegels en geen "Vandaag", maar in
+            // "Jouw applicaties" een tegel Mijn werk (+ Werkplaatsbord voor de chef) i.p.v. de Dashboard-app (Wim 04-12-2026)
+            if (! $user->is_super_admin && $rollen && ! array_diff($rollen, ['werkplaats', 'werkplaatschef'])) {
+                $extra = [['Mijn werk', 'bi-wrench-adjustable', '/werkplaats/mijn', 'Wat moet ik nakijken: start en meld af']];
+                if (in_array('werkplaatschef', $rollen, true)) {
+                    $extra[] = ['Werkplaatsbord', 'bi-tv', '/werkplaats', 'Wat de werkplaats moet nakijken; toewijzen en TV-link'];
+                }
+                $apps = $apps->flatMap(function ($app) use ($dash, $extra, $base) {
+                    if ($app->id !== $dash->id) {
+                        return [$app];
+                    }
+
+                    return collect($extra)->map(function ($t) use ($app, $base) {
+                        $k = clone $app;
+                        $k->name = $t[0];
+                        $k->icon = $t[1];
+                        $k->url = $base.$t[2];
+                        $k->description = $t[3];
+
+                        return $k;
+                    })->all();
+                })->values();
+
+                return view('launcher.index', compact('apps', 'isAdmin', 'admin', 'quickLinks', 'badges') + ['dashboardTegels' => [], 'vandaag' => null]);
+            }
             $tegels = [
                 ['Dashboard', 'bi-speedometer2', '/', null, 'Mijn start: vandaag te leveren, op te halen, factuurrun', true],
                 ['Planning', 'bi-calendar-check', '/planning', null, 'Orders per leverdag met pickstand', false],
