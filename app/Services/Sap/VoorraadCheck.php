@@ -472,7 +472,7 @@ class VoorraadCheck
      * op volgorde van leverdatum: eerst beschikbaar (direct te picken), dan onderhoud, dan (desgewenst) reparatie
      * = werkplaats; de rest is tekort. Geen machinenummers: de werkplaats kijkt aantallen per subgroep na.
      */
-    public function werkplaats(string $depot = '759', int $horizon = 15, bool $reparatie = true): array
+    public function werkplaats(string $depot = '759', int $horizon = 15, bool $reparatie = true, bool $offertes = true): array
     {
         $rs = SapUpload::laatste('reserveringen');
         $vl = SapUpload::laatste('vloot');
@@ -483,7 +483,9 @@ class VoorraadCheck
         }
         $tot = now()->addDays($horizon)->toDateString();
         $regels = ReservationLine::where('upload_id', $rs->id)->where('contract_number', 'like', $depot.'%')->get();
-        $open = $this->openRegels($regels)->filter(fn ($r) => ! $r['offerte'] && (! $r['datum'] || $r['datum'] <= $tot));
+        $vandaag = now()->toDateString();
+        // Zoals vraag(): contracten t/m de horizon (ook achterstallig), offertes alleen binnen de horizon (Wim 04-12-2026: offertes tellen mee)
+        $open = $this->openRegels($regels)->filter(fn ($r) => $r['offerte'] ? ($offertes && $r['datum'] && $r['datum'] >= $vandaag && $r['datum'] <= $tot) : (! $r['datum'] || $r['datum'] <= $tot));
         if ($open->isEmpty()) {
             return $uit;
         }
@@ -506,7 +508,7 @@ class VoorraadCheck
         // Regels per contract+subgroep, op leverdatum (zonder datum achteraan)
         $perRegel = $open->groupBy(fn ($r) => $r['contract_number'].'|'.($sub[$r['item_number']] ?? $r['item_number']))
             ->map(fn ($g) => ['contract_number' => (string) $g->first()['contract_number'], 'subgroep' => (string) ($sub[$g->first()['item_number']] ?? $g->first()['item_number']),
-                'omschrijving' => $g->first()['omschrijving'], 'nodig' => (int) $g->sum('aantal'), 'datum' => $g->pluck('datum')->filter()->min()])
+                'omschrijving' => $g->first()['omschrijving'], 'nodig' => (int) $g->sum('aantal'), 'datum' => $g->pluck('datum')->filter()->min(), 'offerte' => (bool) $g->first()['offerte']])
             ->sortBy(fn ($r) => ($r['datum'] ?? '9999-12-31').'|'.$r['contract_number'].'|'.$r['subgroep'])->values();
 
         $statussen = $reparatie ? ['beschikbaar', 'onderhoud', 'reparatie'] : ['beschikbaar', 'onderhoud'];
@@ -526,7 +528,7 @@ class VoorraadCheck
             $c = $r['contract_number'];
             if (! isset($contracten[$c])) {
                 $f = $kop[$c] ?? null;
-                $contracten[$c] = ['contract_number' => $c, 'klant' => $f?->customer_name,
+                $contracten[$c] = ['contract_number' => $c, 'klant' => $f?->customer_name, 'offerte' => $r['offerte'],
                     'aflevering' => $f ? trim(($f->delivery_name ?? '').($f->city ? ', '.$f->city : '')) : null,
                     'leverdatum' => $r['datum'], 'regels' => []];
             }

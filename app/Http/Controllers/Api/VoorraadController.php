@@ -37,7 +37,7 @@ class VoorraadController extends Controller
     /** Werkplaatsbord: per contract wat de werkplaats moet nakijken (onderhoud, dan reparatie). */
     public function werkplaats(Request $r)
     {
-        return $this->check->werkplaats((string) ($r->input('depot') ?: '759'), max(1, min(60, (int) ($r->input('horizon') ?: 15))), $r->input('reparatie', '1') !== '0');
+        return $this->check->werkplaats((string) ($r->input('depot') ?: '759'), max(1, min(60, (int) ($r->input('horizon') ?: 15))), $r->input('reparatie', '1') !== '0', $r->input('offertes', '1') !== '0');
     }
 
     /** Stockplanner: matrix per depot (rijen subgroepen, kolommen dagen/weken). */
