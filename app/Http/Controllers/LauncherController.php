@@ -71,18 +71,33 @@ class LauncherController extends Controller
         // Snelkoppelingen naar de onderdelen van het Dashboard (alleen als die app voor deze
         // gebruiker zichtbaar is: depot Rotterdam + dashboard-rol). Per rol de passende tegels.
         $dashboardTegels = [];
+        $alsRollen = collect();
+        $alsRol = null;
         $dash = $apps->firstWhere('slug', 'dashboard');
         if ($dash && $dash->url) {
             $base = rtrim($dash->url, '/');
             $rolRijen = $user->is_super_admin ? collect() : $user->roles()->where('application_id', $dash->id)->get(['roles.id', 'roles.slug']);
             $rollen = $user->is_super_admin ? ['admin'] : $rolRijen->pluck('slug')->map(fn ($s) => str_replace('-', '_', $s))->all();
+            $superAdmin = (bool) $user->is_super_admin;
+
+            // Beheerder: "Bekijk als rol" — de startpagina zoals een dashboardrol hem ziet (?als=slug), alleen weergave (Wim 04-12-2026)
+            if ($isAdmin) {
+                $alsRollen = \App\Models\Role::where('application_id', $dash->id)->whereNull('deleted_at')->orderBy('name')->get(['id', 'slug', 'name']);
+                $alsRol = $alsRollen->firstWhere('slug', (string) $request->query('als'));
+                if ($alsRol) {
+                    $rolRijen = collect([$alsRol]);
+                    $rollen = [str_replace('-', '_', $alsRol->slug)];
+                    $superAdmin = false;
+                    $admin = null;   // zonder beheerblokken, zoals de rol het ziet
+                }
+            }
 
             // Startpagina per rol (Wim 04-12-2026): indeling en tegels uit Beheer → Applicaties → Dashboard → Startpagina per rol.
             // Meerdere rollen: tegels samen; dashboard-indeling zodra één rol die heeft. Rol zonder instelling → standaard.
             $instellingen = \App\Models\DashboardRolInstelling::whereIn('role_id', $rolRijen->pluck('id'))->get()
                 ->mapWithKeys(fn ($i) => [$i->role_id => ['indeling' => $i->indeling, 'tegels' => (array) $i->tegels]])->all();
             ['indeling' => $indeling, 'tegels' => $gekozen] = \App\Support\DashboardTegels::voorRollen(
-                $rolRijen->map(fn ($r) => [$r->id, $r->slug])->all(), $instellingen, (bool) $user->is_super_admin);
+                $rolRijen->map(fn ($r) => [$r->id, $r->slug])->all(), $instellingen, $superAdmin);
             $catalogus = \App\Support\DashboardTegels::catalogus();
 
             if ($indeling === 'gewoon') {
@@ -104,7 +119,7 @@ class LauncherController extends Controller
                     })->all();
                 })->values();
 
-                return view('launcher.index', compact('apps', 'isAdmin', 'admin', 'quickLinks', 'badges') + ['dashboardTegels' => [], 'vandaag' => null]);
+                return view('launcher.index', compact('apps', 'isAdmin', 'admin', 'quickLinks', 'badges', 'alsRollen', 'alsRol') + ['dashboardTegels' => [], 'vandaag' => null]);
             }
             foreach ($gekozen as $k) {
                 [$label, $icoon, $pad, $sub, $breed] = $catalogus[$k];
@@ -112,7 +127,7 @@ class LauncherController extends Controller
             }
             // Blok "Vandaag" onder de tegels (zelfde cijfers als /api/overzicht, 5 min cache)
             try {
-                $manager = $user->is_super_admin || array_intersect($rollen, ['area_manager', 'bu_manager', 'admin']);
+                $manager = $superAdmin || array_intersect($rollen, ['area_manager', 'bu_manager', 'admin']);
                 $vandaag = app(\App\Services\Sap\Overzicht::class)->voor($user, $rollen, (bool) $manager);
             } catch (\Throwable $e) {
                 report($e);
@@ -120,7 +135,7 @@ class LauncherController extends Controller
             }
         }
 
-        return view('launcher.index', compact('apps', 'isAdmin', 'admin', 'quickLinks', 'badges', 'dashboardTegels') + ['vandaag' => $vandaag ?? null]);
+        return view('launcher.index', compact('apps', 'isAdmin', 'admin', 'quickLinks', 'badges', 'dashboardTegels', 'alsRollen', 'alsRol') + ['vandaag' => $vandaag ?? null]);
     }
 
     /** Actuele tellers voor de tegel-bolletjes — gepolld door het dashboard. */

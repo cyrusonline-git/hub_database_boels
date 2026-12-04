@@ -155,6 +155,28 @@
                 z-index:1; pointer-events:none;">
 @endif
 
+{{-- Beheerder: bekijk de startpagina als een dashboardrol (Wim 04-12-2026) --}}
+@if($isAdmin && isset($alsRollen) && $alsRollen->isNotEmpty())
+    <form method="get" action="{{ url()->current() }}" class="d-flex align-items-center flex-wrap gap-2 mb-3 px-3 py-2"
+          style="border-radius:14px;{{ $alsRol ? 'background:#fff4e5;box-shadow:0 0 0 1.5px #ff9500 inset;' : 'background:rgba(120,120,128,.08);' }}">
+        <i class="bi bi-eye" style="color:{{ $alsRol ? '#c93400' : '#6e6e73' }}"></i>
+        @if($alsRol)
+            <span><strong>Je bekijkt de startpagina als {{ $alsRol->name }}.</strong> <span class="text-muted small">Alleen weergave: links openen met jouw eigen rechten.</span></span>
+        @else
+            <span class="small text-muted">Bekijk de startpagina als rol:</span>
+        @endif
+        <select name="als" class="form-select form-select-sm" style="width:auto;border-radius:999px" onchange="this.form.submit()" aria-label="Bekijk als rol">
+            <option value="">— mijn eigen weergave —</option>
+            @foreach($alsRollen as $r)
+                <option value="{{ $r->slug }}" @selected($alsRol && $alsRol->id === $r->id)>{{ $r->name }}</option>
+            @endforeach
+        </select>
+        @if($alsRol)
+            <a href="{{ url()->current() }}" class="btn btn-sm btn-outline-secondary ms-auto" style="border-radius:999px"><i class="bi bi-arrow-counterclockwise"></i> Terug naar mijn weergave</a>
+        @endif
+    </form>
+@endif
+
 @php($metDash = ! empty($dashboardTegels))
 {{-- Zonder dashboardtoegang: welkomstkop en zoekbalk over de volle breedte (oude indeling). Met dashboard staan ze
      in de middenkolom, zodat Handige links en Jouw applicaties vanaf de bovenkant meelopen (Wim 13-11-2026). --}}
