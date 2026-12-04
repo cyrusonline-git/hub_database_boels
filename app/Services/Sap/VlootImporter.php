@@ -96,6 +96,12 @@ class VlootImporter
             'per_depot' => $perDepot,          // arrays worden op de kaart niet getoond, wel voor trends/API
             'overig_statussen' => $ruw,
         ];
+        // Vloottrend: dagstand per subgroep bewaren (blijft, ook als deze snapshot later wordt opgeruimd)
+        try {
+            VlootData::bewaarDagstand($uploadId, now()->toDateString());
+        } catch (\Throwable $e) {
+            report($e);
+        }
         if ($ruw) {
             $r->meldingen[] = 'Onbekende status(sen) als "Overig" geteld: '.implode(', ', array_map(fn ($s, $n) => "$s ($n)", array_keys($ruw), $ruw));
         }

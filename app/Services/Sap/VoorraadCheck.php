@@ -466,6 +466,93 @@ class VoorraadCheck
         ])->sortBy('eerste_datum')->values()->all();
     }
 
+    /**
+     * Werkplaatsbord (Wim 04-12-2026): per contract van een depot (leverdatum t/m vandaag + horizon, achterstallig
+     * eerst, geen offertes) welke subgroepen de werkplaats moet nakijken. Per subgroep gaat de voorraad van het depot
+     * op volgorde van leverdatum: eerst beschikbaar (direct te picken), dan onderhoud, dan (desgewenst) reparatie
+     * = werkplaats; de rest is tekort. Geen machinenummers: de werkplaats kijkt aantallen per subgroep na.
+     */
+    public function werkplaats(string $depot = '759', int $horizon = 15, bool $reparatie = true): array
+    {
+        $rs = SapUpload::laatste('reserveringen');
+        $vl = SapUpload::laatste('vloot');
+        $uit = ['depot' => $depot, 'horizon' => $horizon, 'vloot_moment' => $vl?->created_at?->toDateTimeString(),
+            'reserveringen_moment' => $rs?->created_at?->toDateTimeString(), 'contracten' => [], 'subgroepen' => []];
+        if (! $rs) {
+            return $uit;
+        }
+        $tot = now()->addDays($horizon)->toDateString();
+        $regels = ReservationLine::where('upload_id', $rs->id)->where('contract_number', 'like', $depot.'%')->get();
+        $open = $this->openRegels($regels)->filter(fn ($r) => ! $r['offerte'] && (! $r['datum'] || $r['datum'] <= $tot));
+        if ($open->isEmpty()) {
+            return $uit;
+        }
+        $sub = $this->subgroepVan($open->pluck('item_number')->unique()->values()->all(), $vl);
+        $kop = $regels->keyBy('contract_number');
+
+        // Voorraad van het depot per subgroep/status
+        $groepen = array_values(array_unique(array_map('strval', $sub)));
+        $voorraad = [];
+        if ($vl) {
+            foreach (array_chunk($groepen, 500) as $deel) {
+                foreach (FleetItem::where('upload_id', $vl->id)->where('depot', $depot)->whereIn('group_code', $deel)
+                    ->selectRaw('group_code, status_key, COUNT(*) AS n')->groupBy('group_code', 'status_key')->get() as $r) {
+                    $voorraad[(string) $r->group_code][$r->status_key] = (int) $r->n;
+                }
+            }
+        }
+        $start = $voorraad;
+
+        // Regels per contract+subgroep, op leverdatum (zonder datum achteraan)
+        $perRegel = $open->groupBy(fn ($r) => $r['contract_number'].'|'.($sub[$r['item_number']] ?? $r['item_number']))
+            ->map(fn ($g) => ['contract_number' => (string) $g->first()['contract_number'], 'subgroep' => (string) ($sub[$g->first()['item_number']] ?? $g->first()['item_number']),
+                'omschrijving' => $g->first()['omschrijving'], 'nodig' => (int) $g->sum('aantal'), 'datum' => $g->pluck('datum')->filter()->min()])
+            ->sortBy(fn ($r) => ($r['datum'] ?? '9999-12-31').'|'.$r['contract_number'].'|'.$r['subgroep'])->values();
+
+        $statussen = $reparatie ? ['beschikbaar', 'onderhoud', 'reparatie'] : ['beschikbaar', 'onderhoud'];
+        $contracten = [];
+        $totaal = [];
+        foreach ($perRegel as $r) {
+            $rest = $r['nodig'];
+            $deel = ['beschikbaar' => 0, 'onderhoud' => 0, 'reparatie' => 0];
+            foreach ($statussen as $st) {
+                $neem = min($rest, $voorraad[$r['subgroep']][$st] ?? 0);
+                if ($neem > 0) {
+                    $deel[$st] = $neem;
+                    $voorraad[$r['subgroep']][$st] -= $neem;
+                    $rest -= $neem;
+                }
+            }
+            $c = $r['contract_number'];
+            if (! isset($contracten[$c])) {
+                $f = $kop[$c] ?? null;
+                $contracten[$c] = ['contract_number' => $c, 'klant' => $f?->customer_name,
+                    'aflevering' => $f ? trim(($f->delivery_name ?? '').($f->city ? ', '.$f->city : '')) : null,
+                    'leverdatum' => $r['datum'], 'regels' => []];
+            }
+            $contracten[$c]['leverdatum'] = collect([$contracten[$c]['leverdatum'], $r['datum']])->filter()->min();
+            $contracten[$c]['regels'][] = ['subgroep' => $r['subgroep'], 'omschrijving' => $r['omschrijving'], 'nodig' => $r['nodig'], 'leverdatum' => $r['datum'],
+                'uit_beschikbaar' => $deel['beschikbaar'], 'uit_onderhoud' => $deel['onderhoud'], 'uit_reparatie' => $deel['reparatie'], 'tekort' => $rest];
+            $t = &$totaal[$r['subgroep']];
+            $t ??= ['subgroep' => $r['subgroep'], 'omschrijving' => $r['omschrijving'], 'onderhoud' => $start[$r['subgroep']]['onderhoud'] ?? 0,
+                'reparatie' => $start[$r['subgroep']]['reparatie'] ?? 0, 'beschikbaar' => $start[$r['subgroep']]['beschikbaar'] ?? 0,
+                'nodig' => 0, 'uit_onderhoud' => 0, 'uit_reparatie' => 0, 'tekort' => 0, 'eerste_datum' => null];
+            $t['nodig'] += $r['nodig'];
+            $t['uit_onderhoud'] += $deel['onderhoud'];
+            $t['uit_reparatie'] += $deel['reparatie'];
+            $t['tekort'] += $rest;
+            if ($deel['onderhoud'] + $deel['reparatie'] > 0) {
+                $t['eerste_datum'] = collect([$t['eerste_datum'], $r['datum']])->filter()->min();
+            }
+            unset($t);
+        }
+        $uit['contracten'] = collect($contracten)->sortBy(fn ($c) => ($c['leverdatum'] ?? '9999-12-31').$c['contract_number'])->values()->all();
+        $uit['subgroepen'] = collect($totaal)->map(fn ($t) => $t + ['na_te_kijken' => $t['uit_onderhoud'] + $t['uit_reparatie']])
+            ->sortBy(fn ($t) => ($t['eerste_datum'] ?? '9999-12-31').$t['subgroep'])->values()->all();
+
+        return $uit;
+    }
+
     /** Depot Transfer In naar dit depot (8.7: alleen per order, zonder artikelregels). */
     private function transfersNaar(string $depot, ?SapUpload $pl): array
     {

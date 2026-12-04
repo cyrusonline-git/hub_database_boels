@@ -89,6 +89,14 @@ Route::get('/internal/klant-projecten', function (Request $request) {
     return app(\App\Services\Sap\KlantProjecten::class)->voorKlant($naam, array_slice(explode(',', (string) $request->input('debiteuren', '')), 0, 200));
 });
 
+// Werkplaatsbord van het dashboard (TV-scherm zonder gebruikerssessie): wat moet de werkplaats nakijken. Zelfde IP-guard.
+Route::get('/internal/werkplaats', function (Request $request) {
+    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
+    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+
+    return app(\App\Http\Controllers\Api\VoorraadController::class)->werkplaats($request);
+});
+
 // Goederen-in (0.05) voor de tankapp: wat moet er nog afgetankt worden? Zelfde IP-guard.
 Route::get('/internal/goederen-in', function (Request $request) {
     $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
@@ -306,10 +314,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/voorraad/contracten', [\App\Http\Controllers\Api\VoorraadController::class, 'contracten']);
     Route::get('/voorraad/contracten/{nr}', [\App\Http\Controllers\Api\VoorraadController::class, 'contract']);
     Route::get('/voorraad/vraag', [\App\Http\Controllers\Api\VoorraadController::class, 'vraag']);
+    Route::get('/voorraad/werkplaats', [\App\Http\Controllers\Api\VoorraadController::class, 'werkplaats']);
     Route::get('/voorraad/planner', [\App\Http\Controllers\Api\VoorraadController::class, 'planner']);
     Route::get('/voorraad/planner/{groep}', [\App\Http\Controllers\Api\VoorraadController::class, 'plannerSubgroep']);
     Route::get('/voorraad/depots', [\App\Http\Controllers\Api\VoorraadController::class, 'depots']);
     Route::get('/vloot/stand', [\App\Http\Controllers\Api\VoorraadController::class, 'stand']);
+    Route::get('/vloot/historie', [\App\Http\Controllers\Api\VoorraadController::class, 'historie']);
     Route::get('/vloot/subgroepen', [\App\Http\Controllers\Api\VoorraadController::class, 'subgroepen']);
     Route::get('/vloot/subgroepen/{groep}', [\App\Http\Controllers\Api\VoorraadController::class, 'subgroep']);
     Route::get('/vloot/machines', [\App\Http\Controllers\Api\VoorraadController::class, 'machines']);

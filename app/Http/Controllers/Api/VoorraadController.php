@@ -34,6 +34,12 @@ class VoorraadController extends Controller
         return ['data' => $this->check->vraag((string) $r->input('depot', '759'), (int) ($r->input('horizon') ?: 14), $r->input('offertes', '1') !== '0')];
     }
 
+    /** Werkplaatsbord: per contract wat de werkplaats moet nakijken (onderhoud, dan reparatie). */
+    public function werkplaats(Request $r)
+    {
+        return $this->check->werkplaats((string) ($r->input('depot') ?: '759'), max(1, min(60, (int) ($r->input('horizon') ?: 15))), $r->input('reparatie', '1') !== '0');
+    }
+
     /** Stockplanner: matrix per depot (rijen subgroepen, kolommen dagen/weken). */
     public function planner(Request $r, \App\Services\Sap\StockPlanner $p)
     {
@@ -69,6 +75,11 @@ class VoorraadController extends Controller
     public function stand(Request $r)
     {
         return $this->vloot->stand($r->input('depot') ?: null, (int) ($r->input('dagen') ?: 30));
+    }
+
+    public function historie(Request $r)
+    {
+        return $this->vloot->historie((int) ($r->input('dagen') ?: 90), $r->input('depot') ?: null, $r->input('q') ?: null, (int) ($r->input('limiet') ?: 300));
     }
 
     public function subgroepen(Request $r)

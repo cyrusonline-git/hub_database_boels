@@ -121,4 +121,111 @@ class VlootData
             ->orderByRaw("CASE status_key WHEN 'onderhoud' THEN 0 WHEN 'reparatie' THEN 1 ELSE 2 END")->orderBy('item_number')
             ->get(['item_number', 'item_description', 'group_code', 'status', 'status_key', 'location'])->groupBy('group_code')->map->values()->all();
     }
+
+    /**
+     * Dagstand per subgroep (Wim 04-12-2026) uit één vloot-upload in vloot_dagstanden zetten; de laatste upload van
+     * de dag overschrijft eerdere van die dag.
+     */
+    public static function bewaarDagstand(int $uploadId, string $datum): int
+    {
+        $per = [];
+        foreach (FleetItem::where('upload_id', $uploadId)->selectRaw('group_code, status_key, COUNT(*) AS n, MAX(item_description) AS oms')->groupBy('group_code', 'status_key')->get() as $r) {
+            $g = (string) $r->group_code;
+            $per[$g] ??= ['datum' => $datum, 'group_code' => $g, 'omschrijving' => $r->oms ? mb_substr($r->oms, 0, 255) : null, 'verhuurd' => 0, 'beschikbaar' => 0, 'onderhoud' => 0, 'reparatie' => 0, 'onderweg' => 0, 'overig' => 0, 'totaal' => 0, 'upload_id' => $uploadId, 'created_at' => now(), 'updated_at' => now()];
+            $k = array_key_exists($r->status_key, FleetItem::STATUSSEN) ? $r->status_key : 'overig';
+            $per[$g][$k] += (int) $r->n;
+            $per[$g]['totaal'] += (int) $r->n;
+        }
+        if (! $per) {
+            return 0;
+        }
+        \Illuminate\Support\Facades\DB::table('vloot_dagstanden')->where('datum', $datum)->whereNotIn('group_code', array_map('strval', array_keys($per)))->delete();
+        foreach (array_chunk(array_values($per), 500) as $deel) {
+            \Illuminate\Support\Facades\DB::table('vloot_dagstanden')->upsert($deel, ['datum', 'group_code'], ['omschrijving', 'verhuurd', 'beschikbaar', 'onderhoud', 'reparatie', 'onderweg', 'overig', 'totaal', 'upload_id', 'updated_at']);
+        }
+
+        return count($per);
+    }
+
+    /**
+     * Vloothistorie over een periode (Wim 04-12-2026):
+     * - dagen: per dag het gemiddelde van de uploads van die dag (hele vloot of één depot) uit de upload-samenvattingen;
+     * - depots: gemiddelde bezetting per depot over de periode;
+     * - subgroepen: gemiddelde aantallen en bezetting per subgroep uit vloot_dagstanden (hele vloot; sinds de eerste dagstand).
+     */
+    public function historie(int $dagen = 90, ?string $depot = null, ?string $q = null, int $limiet = 300): array
+    {
+        $van = now()->subDays(max(1, $dagen) - 1)->startOfDay();
+        $depots = app(VoorraadCheck::class)->depots();
+        $keys = array_keys(FleetItem::STATUSSEN);
+        $uploads = SapUpload::where('soort', 'vloot')->where('created_at', '>=', $van)->orderBy('id')->get(['id', 'created_at', 'samenvatting']);
+
+        // Per dag (gemiddelde van de uploads van die dag)
+        $perDag = [];
+        $perDepot = [];
+        foreach ($uploads as $u) {
+            $s = $u->samenvatting ?? [];
+            $st = $depot ? ($s['per_depot'][$depot] ?? []) : array_intersect_key($s, FleetItem::STATUSSEN);
+            if (array_sum($st) > 0) {
+                $d = $u->created_at->toDateString();
+                $perDag[$d]['n'] = ($perDag[$d]['n'] ?? 0) + 1;
+                foreach ($keys as $k) {
+                    $perDag[$d][$k] = ($perDag[$d][$k] ?? 0) + ($st[$k] ?? 0);
+                }
+            }
+            foreach (($s['per_depot'] ?? []) as $dep => $dst) {
+                $tot = array_sum($dst);
+                if ($tot > 0) {
+                    $perDepot[$dep]['som_bezet'] = ($perDepot[$dep]['som_bezet'] ?? 0) + ($dst['verhuurd'] ?? 0) / $tot;
+                    $perDepot[$dep]['n'] = ($perDepot[$dep]['n'] ?? 0) + 1;
+                    $perDepot[$dep]['totaal'] = $tot;   // laatste stand
+                }
+            }
+        }
+        $reeks = [];
+        foreach ($perDag as $d => $v) {
+            $rij = ['datum' => $d];
+            foreach ($keys as $k) {
+                $rij[$k] = (int) round($v[$k] / $v['n']);
+            }
+            $rij['totaal'] = array_sum(array_intersect_key($rij, FleetItem::STATUSSEN));
+            $rij['bezetting'] = $rij['totaal'] ? round(100 * $rij['verhuurd'] / $rij['totaal'], 1) : 0;
+            $reeks[] = $rij;
+        }
+        $bez = array_column($reeks, 'bezetting');
+
+        $depotRijen = collect($perDepot)->map(fn ($v, $d) => ['depot' => (string) $d, 'naam' => $depots[$d]['naam'] ?? null, 'totaal' => $v['totaal'], 'bezetting' => round(100 * $v['som_bezet'] / $v['n'], 1)])
+            ->sortByDesc('totaal')->values()->all();
+
+        // Per subgroep uit de dagstanden
+        $sinds = \Illuminate\Support\Facades\DB::table('vloot_dagstanden')->min('datum');
+        $sub = \Illuminate\Support\Facades\DB::table('vloot_dagstanden')->where('datum', '>=', $van->toDateString());
+        if ($q) {
+            $sub->where(fn ($w) => $w->where('group_code', $q)->orWhere('omschrijving', 'like', '%'.$q.'%'));
+        }
+        $subgroepen = $sub->selectRaw('group_code, MAX(omschrijving) AS omschrijving, COUNT(*) AS dagen, AVG(totaal) AS totaal, AVG(verhuurd) AS verhuurd, AVG(beschikbaar) AS beschikbaar,
+                AVG(onderhoud + reparatie) AS onderhoud, SUM(verhuurd) AS som_verhuurd, SUM(totaal) AS som_totaal,
+                MIN(CASE WHEN totaal > 0 THEN verhuurd * 100.0 / totaal END) AS min_bez, MAX(CASE WHEN totaal > 0 THEN verhuurd * 100.0 / totaal END) AS max_bez')
+            ->groupBy('group_code')->orderByDesc('totaal')->limit(max(1, min(2000, $limiet)))->get()
+            ->map(fn ($r) => [
+                'subgroep' => (string) $r->group_code, 'omschrijving' => $r->omschrijving, 'dagen' => (int) $r->dagen,
+                'totaal' => round((float) $r->totaal, 1), 'verhuurd' => round((float) $r->verhuurd, 1), 'beschikbaar' => round((float) $r->beschikbaar, 1), 'onderhoud' => round((float) $r->onderhoud, 1),
+                'bezetting' => $r->som_totaal ? round(100 * $r->som_verhuurd / $r->som_totaal, 1) : 0,
+                'min' => $r->min_bez !== null ? round((float) $r->min_bez, 1) : null, 'max' => $r->max_bez !== null ? round((float) $r->max_bez, 1) : null,
+            ])->values()->all();
+
+        return [
+            'van' => $van->toDateString(), 'tot' => now()->toDateString(), 'dagen' => $dagen, 'depot' => $depot,
+            'dagreeks' => $reeks,
+            'samenvatting' => [
+                'gemiddeld' => $bez ? round(array_sum($bez) / count($bez), 1) : null,
+                'hoogste' => $bez ? max($bez) : null, 'laagste' => $bez ? min($bez) : null,
+                'vloot' => $reeks ? end($reeks)['totaal'] : null, 'uploads' => $uploads->count(),
+            ],
+            'depots' => $depotRijen,
+            'subgroepen' => $subgroepen,
+            'subgroepen_sinds' => $sinds,
+            'statussen' => FleetItem::STATUSSEN,
+        ];
+    }
 }
