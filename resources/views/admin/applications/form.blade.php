@@ -94,6 +94,9 @@
                 </p>
             </div>
             <div class="text-end">
+                @if($application->slug === 'dashboard')
+                    <a href="{{ route('admin.applications.startpagina', $application) }}" class="btn btn-outline-primary" title="Per rol: dashboard-indeling of gewone indeling, en welke tegels op de startpagina"><i class="bi bi-grid-1x2"></i> Startpagina per rol</a>
+                @endif
                 <form method="POST" action="{{ route('admin.applications.import-roles', $application) }}" class="d-inline">
                     @csrf
                     <button class="btn btn-outline-secondary" title="Haalt de rollenlijst op die de app publiceert op {{ rtrim($application->url ?? '', '/') }}/core-roles.php">

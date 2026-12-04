@@ -110,6 +110,9 @@ Route::middleware('auth')->group(function () {
         Route::post('applications/{application}/import-roles', [ApplicationController::class, 'importRoles'])->name('applications.import-roles');
         Route::post('applications/{application}/import-users', [ApplicationController::class, 'importUsersAction'])->name('applications.import-users');
         Route::post('applications/register-from-url', [ApplicationController::class, 'registerFromUrl'])->name('applications.register-from-url');
+        // Startpagina per dashboardrol (Wim 04-12-2026)
+        Route::get('applications/{application}/startpagina', [\App\Http\Controllers\Admin\StartpaginaController::class, 'edit'])->name('applications.startpagina');
+        Route::post('applications/{application}/startpagina', [\App\Http\Controllers\Admin\StartpaginaController::class, 'update'])->name('applications.startpagina.update');
         Route::resource('custom-fields', CustomFieldController::class)->except(['show']);
         Route::resource('field-aliases', FieldAliasController::class)->except(['show']);
 
