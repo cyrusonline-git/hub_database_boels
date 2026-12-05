@@ -1,4 +1,5 @@
-{{-- Stemassistent Nova (Wim 06-12-2026), fase 1. Vars: $novaNaam, $dashUrl. Alleen voor beheerders ingevoegd. --}}
+{{-- Stemassistent Nova (Wim 06-12-2026), fase 1. Vars: $novaNaam, $dashUrl, $ingebed (vast HUD-blok i.p.v. zwevende knop + popup). Alleen beheerders. --}}
+@php($ingebed = $ingebed ?? false)
 @push('styles')
 <style>
     .nova-knop { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 76px); z-index: 1060; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
@@ -30,10 +31,54 @@
     .nova-voet a { color: #ff8a3d; }
     .nova-typ { display: flex; gap: 6px; padding: 0 16px 12px; }
     .nova-typ input { flex: 1; min-width: 0; background: #171c24; border: 1px solid rgba(148,163,184,.2); color: #eef2f6; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 14px; }
+    /* Vast HUD-blok op de startpagina (Wim 06-12-2026): controlekamer-look, geen popup */
+    .nova-hud { position: relative; display: flex; align-items: center; gap: 18px; padding: 14px 20px 14px 14px; margin-bottom: 14px; border-radius: 22px; overflow: hidden; color: #eef2f6;
+        background: radial-gradient(130% 160% at 0% 50%, #1b2230 0%, #0b0e14 55%, #07090d 100%); box-shadow: 0 14px 34px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,140,60,.22);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; }
+    .nova-hud::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+        background-image: linear-gradient(rgba(255,140,60,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,140,60,.07) 1px, transparent 1px); background-size: 22px 22px;
+        -webkit-mask-image: radial-gradient(ellipse at 15% 50%, #000 0%, transparent 75%); mask-image: radial-gradient(ellipse at 15% 50%, #000 0%, transparent 75%); }
+    .nova-hud::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,140,60,.7), transparent); animation: nova-scan 6s linear infinite; pointer-events: none; }
+    @keyframes nova-scan { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(170px); opacity: 0; } }
+    .nova-hud .nova-bol { flex: none; width: 150px; height: 150px; position: relative; z-index: 1; }
+    .nova-hud-rechts { position: relative; z-index: 1; flex: 1; min-width: 0; display: grid; gap: 8px; }
+    .nova-hud .nova-kop { padding: 0; gap: 10px; justify-content: flex-start; }
+    .nova-hud .nova-kop .naam { color: #ff8a3d; font-size: 12px; letter-spacing: .28em; }
+    .nova-hud .sys { font: 600 11px/1 "SF Mono", ui-monospace, Menlo, Consolas, monospace; color: #64707e; letter-spacing: .12em; text-transform: uppercase; }
+    .nova-hud .nova-tekst { padding: 0; min-height: 0; font-size: 17px; font-weight: 500; letter-spacing: -.01em; }
+    .nova-hud .nova-groet { font-size: 22px; font-weight: 700; letter-spacing: -.02em; margin: 0; line-height: 1.15; }
+    .nova-hud .nova-bediening { padding: 2px 0 0; }
+    .nova-hud .nova-bediening button { flex: 0 0 auto; padding: 8px 16px; }
+    .nova-hud .nova-typ { padding: 0; } .nova-hud .nova-typ input { background: rgba(23,28,36,.8); }
+    .nova-hud .nova-voet { padding: 0; }
+    @media (max-width: 640px) { .nova-hud { flex-direction: column; align-items: stretch; } .nova-hud .nova-bol { width: 100%; height: 150px; } }
+    @media (prefers-reduced-motion: reduce) { .nova-hud::after { animation: none; display: none; } }
     @media (prefers-reduced-motion: reduce) { .nova-knop.actief { animation: none; } .nova-paneel { transition: none; } }
 </style>
 @endpush
 
+@if($ingebed)
+<section class="nova-hud" id="novaPaneel" aria-label="Stemassistent {{ $novaNaam }}">
+    <canvas class="nova-bol" id="novaBol" aria-hidden="true"></canvas>
+    <div class="nova-hud-rechts">
+        <div class="nova-kop">
+            <span class="naam">{{ strtoupper($novaNaam) }}</span>
+            <span class="status"><span class="stip" id="novaStip"></span><span id="novaStatus">Klaar</span></span>
+            <span class="sys" id="novaSys">CORE · online · {{ now()->format('H:i') }}</span>
+            <button type="button" id="novaTaal" class="nova-taal" title="Taal wisselen / switch language">NL</button>
+        </div>
+        @php($uur = (int) now()->format('G'))
+        <p class="nova-groet">{{ $uur < 12 ? 'Goedemorgen' : ($uur < 18 ? 'Goedemiddag' : 'Goedenavond') }}, {{ explode(' ', auth()->user()->name)[0] }}.</p>
+        <div class="nova-tekst" id="novaTekst" aria-live="polite"><span class="wie">{{ $novaNaam }}</span><span id="novaZin">Waarmee kan ik helpen? Vraag naar orders, de vloot, de werkplaats of open een scherm.</span></div>
+        <div class="nova-bediening">
+            <button type="button" id="novaPraat" title="Klik, spreek één opdracht in"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Praat</button>
+            <button type="button" id="novaGesprek" title="Blijft luisteren; begin je zin met '{{ $novaNaam }}'">Gesprek aan</button>
+            <div class="nova-typ" style="flex:1;min-width:12rem"><input type="text" id="novaInvoer" placeholder="Of typ: hoeveel orders vandaag?" aria-label="Opdracht typen" style="width:100%"></div>
+        </div>
+        <div class="nova-voet" id="novaVoet">{{ \Illuminate\Support\Str::ucfirst(now()->locale('nl')->translatedFormat('l j F')) }} · schermen openen in een tweede venster.</div>
+    </div>
+</section>
+@else
 <button type="button" class="nova-knop" id="novaKnop" aria-label="{{ $novaNaam }} openen" title="{{ $novaNaam }}: praat met CORE"></button>
 <div class="nova-paneel" id="novaPaneel" hidden role="dialog" aria-label="Stemassistent {{ $novaNaam }}">
     <div class="nova-kop">
@@ -51,6 +96,7 @@
     <div class="nova-typ"><input type="text" id="novaInvoer" placeholder="Of typ: open voorraadcheck 7590021413" aria-label="Opdracht typen"></div>
     <div class="nova-voet" id="novaVoet">Schermen openen in een tweede venster, zodat {{ $novaNaam }} blijft luisteren.</div>
 </div>
+@endif
 
 @push('scripts')
 <script>
@@ -62,7 +108,7 @@
     const CSRF = document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = (id) => document.getElementById(id);
     const stil = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const knop = $('novaKnop'), paneel = $('novaPaneel');
+    const knop = $('novaKnop'), paneel = $('novaPaneel'), INGEBED = @json($ingebed);
     let modus = 'rust', gesprek = false, scherm = null, opvolgTot = 0;
 
     // ---------- Bol ----------
@@ -72,7 +118,7 @@
     new ResizeObserver(maat).observe(doek);
     function teken(nu) {
         if (!paneel.hidden) {
-            const w = doek.width, h = doek.height, cx = w / 2, cy = h / 2, basis = Math.min(w, h) * 0.24, t = (nu - t0) / 1000;
+            const w = doek.width, h = doek.height, cx = w / 2, cy = h / 2, basis = Math.min(w, h) * (INGEBED ? 0.17 : 0.24), t = (nu - t0) / 1000;
             const doel = modus === 'spreekt' ? 0.25 + niveau * 1.6 : modus === 'luistert' ? 0.22 + 0.1 * Math.sin(t * 2.4) : 0.07 + 0.04 * Math.sin(t * 1.1);
             energie += (Math.min(1.2, doel) - energie) * 0.18;
             const k = modus === 'luistert' ? '90,200,250' : '255,106,19';
@@ -86,6 +132,13 @@
                     p ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
                 }
                 ctx.strokeStyle = `rgba(${k},${.5 - i * .14})`; ctx.lineWidth = Math.max(1, basis * .02); ctx.stroke();
+            }
+            if (INGEBED) {   // draaiende segmentringen en schaalverdeling (controlekamer)
+                for (let j = 0; j < 2; j++) {
+                    const R = basis * (2.08 + j * .3), rot = stil ? 0 : t * (j ? -.32 : .48) * (1 + energie), segs = j ? 24 : 5;
+                    for (let q = 0; q < segs; q++) { const a0 = rot + q / segs * Math.PI * 2; ctx.beginPath(); ctx.arc(cx, cy, R, a0, a0 + (Math.PI * 2 / segs) * (j ? .42 : .62)); ctx.strokeStyle = `rgba(${k},${j ? .32 : .6})`; ctx.lineWidth = basis * (j ? .035 : .07); ctx.stroke(); }
+                }
+                for (let q = 0; q < 72; q++) { const a0 = q / 72 * Math.PI * 2, r1 = basis * 2.78, r2 = r1 - basis * (q % 6 ? .07 : .16); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a0) * r1, cy + Math.sin(a0) * r1); ctx.lineTo(cx + Math.cos(a0) * r2, cy + Math.sin(a0) * r2); ctx.strokeStyle = `rgba(${k},${q % 6 ? .18 : .4})`; ctx.lineWidth = 1; ctx.stroke(); }
             }
             const kern = ctx.createRadialGradient(cx - basis * .25, cy - basis * .3, basis * .1, cx, cy, basis * (1 + energie * .12));
             kern.addColorStop(0, '#fff'); kern.addColorStop(.25, `rgb(${k})`); kern.addColorStop(1, `rgba(${k},.15)`);
@@ -355,14 +408,14 @@
     function zetGesprek(aan) {
         gesprek = aan;
         $('novaGesprek').classList.toggle('aan', aan); $('novaGesprek').textContent = aan ? t('Gesprek uit', 'Conversation off') : t('Gesprek aan', 'Conversation on');
-        knop.classList.toggle('actief', aan);
+        knop?.classList.toggle('actief', aan);
         if (aan) { startLuisteren(); } else { stopLuisteren(); zetModus('rust'); }
     }
-    knop.addEventListener('click', () => {
+    knop?.addEventListener('click', () => {
         paneel.hidden = !paneel.hidden; audio();
         if (!paneel.hidden) maat();
     });
-    $('novaSluit').addEventListener('click', () => { paneel.hidden = true; });
+    $('novaSluit')?.addEventListener('click', () => { paneel.hidden = true; });
     function zetTaal(nieuw) {
         TAAL = nieuw; try { localStorage.setItem('nova_taal', TAAL); } catch (e) {}
         $('novaTaal').textContent = TAAL.toUpperCase();
@@ -373,6 +426,7 @@
     }
     $('novaTaal').addEventListener('click', () => { zetTaal(TAAL === 'nl' ? 'en' : 'nl'); spreek(t('Ik spreek nu Nederlands.', 'I will speak English now.')); });
     zetTaal(TAAL);
+    if ($('novaSys')) setInterval(() => { $('novaSys').textContent = 'CORE · online · ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }, 20000);
     $('novaPraat').addEventListener('click', () => {
         audio(); zorgScherm();
         if (modus === 'luistert' && !gesprek) { stopLuisteren(); zetModus('rust'); return; }

@@ -177,11 +177,12 @@
     </form>
 @endif
 
+@php($novaAan = $isAdmin && empty($alsRol) && app(\App\Services\Stem\ElevenLabs::class)->ingesteld())
 @php($metDash = ! empty($dashboardTegels))
 {{-- Zonder dashboardtoegang: welkomstkop en zoekbalk over de volle breedte (oude indeling). Met dashboard staan ze
      in de middenkolom, zodat Handige links en Jouw applicaties vanaf de bovenkant meelopen (Wim 13-11-2026). --}}
 @unless($metDash)
-    @include('launcher._kop', ['u' => $u, 'compact' => false])
+    @include('launcher._kop', ['u' => $u, 'compact' => false, 'nova' => $novaAan])
 @endunless
 
 {{-- Drie kolommen: links de tools (handige links), in het midden de
@@ -232,7 +233,7 @@
 
     <div class="col-lg-6 lp-mid order-1 order-lg-2">
         @if($metDash)
-        @include('launcher._kop', ['u' => $u, 'compact' => true])
+        @include('launcher._kop', ['u' => $u, 'compact' => true, 'nova' => $novaAan])
         {{-- Dashboard centraal: de werkschermen van dashboard.sorai.nl --}}
         <div class="section-title text-center">Dashboard</div>
         <div class="row g-3">
@@ -313,11 +314,6 @@
     </div>
 </div>
 
-
-{{-- Stemassistent Nova (Wim 06-12-2026): voorlopig alleen beheerders, zodra sleutel + stem zijn ingesteld --}}
-@if($isAdmin && app(\App\Services\Stem\ElevenLabs::class)->ingesteld())
-    @include('stem._nova', ['novaNaam' => \App\Models\CoreInstelling::waarde('nova_naam', 'Nova'), 'dashUrl' => \App\Models\Application::where('slug', 'dashboard')->value('url')])
-@endif
 
 @if($isAdmin && $admin)
 {{-- Beheer-overzicht --}}
