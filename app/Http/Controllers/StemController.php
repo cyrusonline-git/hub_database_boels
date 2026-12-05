@@ -39,7 +39,7 @@ class StemController extends Controller
         $user = $request->user();
         abort_unless(self::magNova($user), 403);
 
-        return Cache::remember('nova_feiten:'.$user->id, 300, function () use ($user) {
+        return Cache::remember('nova_feiten:v2:'.$user->id, 300, function () use ($user) {
             $uit = [];
             try {
                 $o = app(\App\Services\Sap\Overzicht::class)->voor($user, ['admin'], true);
@@ -49,6 +49,17 @@ class StemController extends Controller
                 $uit['geleverd'] = (int) ($o['vandaag']['geleverd'] ?? 0);
                 $uit['ophalen'] = (int) ($o['ophalen']['aantal'] ?? 0);
                 $uit['ophalen_te_laat'] = (int) ($o['ophalen']['te_laat'] ?? 0);
+                $uit['factuurrun'] = (int) ($o['factuurrun']['contracten'] ?? 0);
+                $uit['factuurrun_zonder_reden'] = (int) ($o['factuurrun']['zonder_reden'] ?? 0);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            try {
+                if ($wow = \App\Models\SapUpload::laatste('wow')) {
+                    $q = \App\Models\HireLine::where('upload_id', $wow->id);
+                    $uit['in_huur_contracten'] = (int) (clone $q)->distinct()->count('contract_number');
+                    $uit['in_huur_klanten'] = (int) (clone $q)->distinct()->count('customer_name');
+                }
             } catch (\Throwable $e) {
                 report($e);
             }

@@ -55,6 +55,8 @@
 (function () {
     const NAAM = @json($novaNaam), DASH = @json(rtrim((string) $dashUrl, '/')), CORE = @json(url('/'));
     const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten'));
+    // Alle dashboardonderdelen bij naam te openen ("open dashboard", "ga naar planbord", "toon AVI")
+    const ONDERDELEN = @json(collect(\App\Support\DashboardTegels::catalogus())->map(fn ($t) => ['label' => $t[0], 'pad' => $t[2]])->values());
     const CSRF = document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = (id) => document.getElementById(id);
     const stil = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -220,14 +222,23 @@
             if (/mijn werk/.test(z) && DASH) { open(`${DASH}/werkplaats/mijn`, 'mijn werk'); return spreek('Hier is het werk van vandaag.'); }
             if (/(hoeveel|aantal|wat|welke).*(order|ordes|lever|levering|weg|uitlever)|orders? (van )?(vandaag|morgen)|(vandaag|morgen).*(order|lever|weg)/.test(z)) { const f = await haalFeiten(); if (/morgen/.test(z)) return spreek(`Morgen ${f.morgen === 1 ? 'staat er één order' : 'staan er ' + (f.morgen ?? 0) + ' orders'} gepland.`); return spreek(`Vandaag ${f.vandaag === 1 ? 'staat er één order' : 'staan er ' + (f.vandaag ?? 0) + ' orders'} om te leveren. ${f.vandaag_volledig ?? 0} daarvan ${meervoud(f.vandaag_volledig ?? 0, 'is', 'zijn')} volledig gepickt en ${f.geleverd ?? 0} ${meervoud(f.geleverd ?? 0, 'is', 'zijn')} al geleverd.`); }
             if (/ophaal|ophalen|op te halen|retour|afgemeld/.test(z)) { if (/open|toon|laat/.test(z) && DASH) { open(`${DASH}/in-huur/ophalen`, 'de ophaallijst'); return spreek('De ophaallijst staat open.'); } const f = await haalFeiten(); return spreek(`Er ${f.ophalen === 1 ? 'staat één ophaling' : 'staan ' + (f.ophalen ?? 0) + ' ophalingen'} open${f.ophalen_te_laat ? ', waarvan ' + f.ophalen_te_laat + ' te laat' : ''}.`); }
-            if (/planning|planbord|plannen/.test(z) && DASH) { open(`${DASH}/${/planbord/.test(z) ? 'planbord' : 'planning'}`, 'de planning'); return spreek(/morgen/.test(z) ? 'De planning staat open. Kies bovenaan morgen.' : 'De planning staat open.'); }
+            if (/planning|planbord|plannen/.test(z) && DASH) { open(`${DASH}/${/planbord/.test(z) ? 'planbord' : 'planning'}`, 'de planning'); return spreek(/planbord/.test(z) ? 'Het planbord staat open.' : /morgen/.test(z) ? 'De planning staat open. Kies bovenaan morgen.' : 'De planning staat open.'); }
             if (/vloot/.test(z) && DASH) { open(`${DASH}/vloot${/trend/.test(z) ? '/trend' : ''}`, 'de vloot'); return spreek(/trend/.test(z) ? 'De vloottrend staat open.' : 'De vlootmeters staan open.'); }
             if (/stockplanner|tekort/.test(z) && DASH) { open(`${DASH}/voorraad/planner`, 'de stockplanner'); return spreek('De stockplanner staat open.'); }
-            if (/in huur/.test(z) && DASH) { open(`${DASH}/in-huur`, 'in huur'); return spreek('Het overzicht van alles in huur staat open.'); }
+            if (/in huur/.test(z) && /(open|toon|laat|ga naar)/.test(z) && DASH) { open(`${DASH}/in-huur`, 'in huur'); return spreek('Het overzicht van alles in huur staat open.'); }
             if (/zoek|klant|vind/.test(z)) { const q = zin.replace(/.*?(zoek( naar)?|vind)\s*/i, '').replace(/^(de |een )?klant\s*/i, '').trim(); if (q) { open(`${CORE}/admin/klanten?q=${encodeURIComponent(q)}`, 'de klanten'); return spreek(`Ik zoek naar ${q}.`); } }
+            if (/contract/.test(z) && /(hoeveel|aantal|hoe veel)/.test(z)) { const f = await haalFeiten(); if (/factuur|gefactureerd/.test(z)) return spreek(`${f.factuurrun ?? 0} contracten vallen uit de factuurrun, waarvan ${f.factuurrun_zonder_reden ?? 0} zonder reden.`); return spreek(`Er staan ${f.in_huur_contracten ?? 0} contracten in huur, bij ${f.in_huur_klanten ?? 0} klanten. ${f.factuurrun ?? 0} daarvan vallen uit de factuurrun.`); }
+            if (/klant/.test(z) && /(hoeveel|aantal)/.test(z)) { const f = await haalFeiten(); return spreek(`Er hebben ${f.in_huur_klanten ?? 0} klanten materieel in huur.`); }
+            if (/factuurrun|niet gefactureerd/.test(z)) { if (/open|toon|laat|ga naar/.test(z) && DASH) { open(`${DASH}/factuurrun`, 'de factuurrun'); return spreek('De factuurrun staat open.'); } const f = await haalFeiten(); return spreek(`${f.factuurrun ?? 0} contracten vallen uit de factuurrun, waarvan ${f.factuurrun_zonder_reden ?? 0} zonder reden.`); }
+            if (/(open|toon|laat|ga naar|start|naar)/.test(z) && DASH) {
+                if (/dashboard|startscherm|mijn start/.test(z) && !/werkplaats/.test(z)) { open(`${DASH}/`, 'het dashboard'); return spreek('Het dashboard staat open.'); }
+                const hit = ONDERDELEN.slice().sort((a, b) => b.label.length - a.label.length).find(o => z.includes(o.label.toLowerCase()) || o.label.toLowerCase().split(' ').filter(w => w.length > 3).every(w => z.includes(w)));
+                if (hit) { open(DASH + hit.pad, hit.label); return spreek(`${hit.label} staat open.`); }
+                if (/core|startpagina|launcher/.test(z)) { window.location.href = CORE + '/launcher'; return; }
+            }
             if (/hoe laat|tijd/.test(z)) return spreek('Het is ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + '.');
             if (/^(hallo|hoi|hey|hee|goedemorgen|goedemiddag|goedenavond|goeiemorgen)\b/.test(z)) return spreek('Goedendag, Wim. Waarmee kan ik helpen?');
-            if (/wat kun je|help/.test(z)) return spreek('Ik open de voorraadcheck, de planning, het werkplaatsbord, de ophaallijst en de vloot. En ik vertel hoeveel orders er vandaag weg moeten en wat de werkplaats moet nakijken.');
+            if (/wat kun je|help/.test(z)) return spreek('Ik open elk onderdeel van het dashboard bij naam, zoals de planning, de voorraadcheck met een nummer, het werkplaatsbord of de factuurrun. En ik vertel hoeveel orders er vandaag en morgen weg moeten, hoeveel contracten er in huur staan, wat er opgehaald moet worden en wat de werkplaats moet nakijken.');
             return spreek('Ik hoorde: ' + zin + '. Dat ken ik nog niet. Zeg bijvoorbeeld: hoeveel orders vandaag, of open voorraadcheck gevolgd door het nummer.');
         } catch (e) { return spreek('Dat lukte niet. Probeer het zo nog eens.'); }
     }
