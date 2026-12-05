@@ -1,12 +1,12 @@
 {{-- Stemassistent Nova (Wim 06-12-2026), fase 1. Vars: $novaNaam, $dashUrl. Alleen voor beheerders ingevoegd. --}}
 @push('styles')
 <style>
-    .nova-knop { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: max(20px, env(safe-area-inset-bottom, 0px)); z-index: 1060; width: 60px; height: 60px; border-radius: 50%; border: 0; cursor: pointer;
+    .nova-knop { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 76px); z-index: 1060; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
         background: radial-gradient(circle at 35% 30%, #fff 0%, #ffb27a 18%, #ff6a13 55%, #b34000 100%); box-shadow: 0 6px 24px rgba(255,106,19,.45), 0 0 0 1px rgba(255,255,255,.4) inset; transition: transform .12s ease-out; }
     .nova-knop:hover { transform: scale(1.05); } .nova-knop:active { transform: scale(.96); }
     .nova-knop.actief { animation: nova-adem 2.4s ease-in-out infinite; }
     @keyframes nova-adem { 0%,100% { box-shadow: 0 6px 24px rgba(255,106,19,.45); } 50% { box-shadow: 0 6px 34px rgba(255,106,19,.85); } }
-    .nova-paneel { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 72px); z-index: 1060; width: min(380px, calc(100vw - 40px));
+    .nova-paneel { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 144px); z-index: 1060; width: min(380px, calc(100vw - 40px));
         background: rgba(10,13,18,.94); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); color: #eef2f6; border-radius: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08) inset;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; overflow: hidden; transform-origin: bottom right; transition: opacity .2s ease, transform .25s cubic-bezier(.32,.72,0,1); }
     .nova-paneel[hidden] { display: block !important; opacity: 0; transform: scale(.94) translateY(8px); pointer-events: none; }
