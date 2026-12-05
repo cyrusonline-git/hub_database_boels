@@ -314,6 +314,11 @@
 </div>
 
 
+{{-- Stemassistent Nova (Wim 06-12-2026): voorlopig alleen beheerders, zodra sleutel + stem zijn ingesteld --}}
+@if($isAdmin && app(\App\Services\Stem\ElevenLabs::class)->ingesteld())
+    @include('stem._nova', ['novaNaam' => \App\Models\CoreInstelling::waarde('nova_naam', 'Nova'), 'dashUrl' => \App\Models\Application::where('slug', 'dashboard')->value('url')])
+@endif
+
 @if($isAdmin && $admin)
 {{-- Beheer-overzicht --}}
 <div class="section-title text-center">Platform-overzicht</div>

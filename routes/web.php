@@ -47,6 +47,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/launcher', [LauncherController::class, 'index'])->name('launcher');
     Route::get('/launcher/zoek', [LauncherController::class, 'search'])->middleware('throttle:60,1')->name('launcher.search');
     Route::get('/launcher/badges', [LauncherController::class, 'badges'])->middleware('throttle:60,1')->name('launcher.badges');
+    // Stemassistent Nova (Wim 06-12-2026) — fase 1, alleen beheerders
+    Route::post('/stem/spreek', [\App\Http\Controllers\StemController::class, 'spreek'])->middleware('throttle:40,1')->name('stem.spreek');
+    Route::get('/stem/feiten', [\App\Http\Controllers\StemController::class, 'feiten'])->middleware('throttle:30,1')->name('stem.feiten');
     // Handleidingen per app en rol (Wim 29-11-2026)
     Route::get('/handleidingen', [\App\Http\Controllers\HandleidingController::class, 'index'])->name('handleidingen.index');
     Route::get('/handleidingen/{app}/{doc?}', [\App\Http\Controllers\HandleidingController::class, 'index'])
@@ -110,6 +113,9 @@ Route::middleware('auth')->group(function () {
         Route::post('applications/{application}/import-roles', [ApplicationController::class, 'importRoles'])->name('applications.import-roles');
         Route::post('applications/{application}/import-users', [ApplicationController::class, 'importUsersAction'])->name('applications.import-users');
         Route::post('applications/register-from-url', [ApplicationController::class, 'registerFromUrl'])->name('applications.register-from-url');
+        // Stemassistent Nova: sleutel + stem (Wim 06-12-2026)
+        Route::get('stemassistent', [\App\Http\Controllers\StemController::class, 'beheer'])->name('stem');
+        Route::post('stemassistent', [\App\Http\Controllers\StemController::class, 'opslaan'])->name('stem.opslaan');
         // Startpagina per dashboardrol (Wim 04-12-2026)
         Route::get('applications/{application}/startpagina', [\App\Http\Controllers\Admin\StartpaginaController::class, 'edit'])->name('applications.startpagina');
         Route::post('applications/{application}/startpagina', [\App\Http\Controllers\Admin\StartpaginaController::class, 'update'])->name('applications.startpagina.update');
