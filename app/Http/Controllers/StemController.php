@@ -39,7 +39,7 @@ class StemController extends Controller
         $user = $request->user();
         abort_unless(self::magNova($user), 403);
 
-        return Cache::remember('nova_feiten:v2:'.$user->id, 300, function () use ($user) {
+        return Cache::remember('nova_feiten:v3:'.$user->id, 300, function () use ($user) {
             $uit = [];
             try {
                 $o = app(\App\Services\Sap\Overzicht::class)->voor($user, ['admin'], true);
@@ -49,8 +49,23 @@ class StemController extends Controller
                 $uit['geleverd'] = (int) ($o['vandaag']['geleverd'] ?? 0);
                 $uit['ophalen'] = (int) ($o['ophalen']['aantal'] ?? 0);
                 $uit['ophalen_te_laat'] = (int) ($o['ophalen']['te_laat'] ?? 0);
+                $uit['niet_op_scanner'] = (int) ($o['vandaag']['niet_op_scanner'] ?? 0);
+                $uit['referentie_ontbreekt'] = (int) ($o['vandaag']['referentie_ontbreekt'] ?? 0);
+                $uit['week_orders'] = (int) collect($o['planning_week'] ?? [])->sum(fn ($d) => ($d['volledig'] ?? 0) + ($d['deels'] ?? 0) + ($d['niets'] ?? 0));
+                $uit['uploads'] = collect($o['uploads'] ?? [])->map(fn ($u) => ['label' => $u['label'] ?? '', 'moment' => $u['moment'] ?? null, 'verouderd' => (bool) ($u['verouderd'] ?? false)])->all();
                 $uit['factuurrun'] = (int) ($o['factuurrun']['contracten'] ?? 0);
                 $uit['factuurrun_zonder_reden'] = (int) ($o['factuurrun']['zonder_reden'] ?? 0);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            try {
+                $vl = \App\Models\SapUpload::laatste('vloot');
+                $st = $vl ? ($vl->samenvatting['per_depot'][config('sap.depot') ?: '759'] ?? []) : [];
+                if ($st) {
+                    $tot = array_sum($st);
+                    $uit['vloot'] = ['totaal' => $tot, 'verhuurd' => (int) ($st['verhuurd'] ?? 0), 'beschikbaar' => (int) ($st['beschikbaar'] ?? 0), 'onderhoud' => (int) ($st['onderhoud'] ?? 0),
+                        'reparatie' => (int) ($st['reparatie'] ?? 0), 'onderweg' => (int) ($st['onderweg'] ?? 0), 'bezetting' => $tot ? round(100 * ($st['verhuurd'] ?? 0) / $tot) : 0];
+                }
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -73,6 +88,32 @@ class StemController extends Controller
 
             return $uit;
         });
+    }
+
+    /** Zoeken voor gesproken antwoorden: medewerker (telefoon), materieel (beschikbaarheid in het depot) of klant. */
+    public function zoek(Request $request)
+    {
+        abort_unless(self::magNova($request->user()), 403);
+        $d = $request->validate(['soort' => 'required|in:medewerker,vloot,klant', 'q' => 'required|string|min:2|max:60']);
+        $q = trim($d['q']);
+        if ($d['soort'] === 'medewerker') {
+            $woorden = array_filter(preg_split('/\s+/', $q), fn ($w) => mb_strlen($w) > 1);
+            $m = \App\Models\Employee::where('active', true)->where(function ($w) use ($woorden) {
+                foreach ($woorden as $woord) {
+                    $w->where('name', 'like', '%'.$woord.'%');
+                }
+            })->orderBy('name')->limit(3)->get(['name', 'function', 'depot', 'phone', 'email']);
+
+            return ['resultaten' => $m];
+        }
+        if ($d['soort'] === 'vloot') {
+            $r = app(\App\Services\Sap\VlootData::class)->subgroepen(config('sap.depot') ?: '759', $q, null, 3);
+
+            return ['resultaten' => collect($r)->map(fn ($x) => \Illuminate\Support\Arr::only($x, ['subgroep', 'omschrijving', 'totaal', 'beschikbaar', 'verhuurd', 'onderhoud', 'reparatie']))->values()];
+        }
+        $k = \App\Models\Customer::where('customer_name', 'like', '%'.$q.'%')->orderBy('customer_name')->limit(3)->get(['id', 'customer_number', 'customer_name', 'address_city']);
+
+        return ['resultaten' => $k->map(fn ($c) => ['naam' => $c->customer_name, 'nummer' => $c->customer_number, 'plaats' => $c->address_city, 'url' => url('/admin/klanten/'.$c->id)])];
     }
 
     public function beheer(ElevenLabs $el)
