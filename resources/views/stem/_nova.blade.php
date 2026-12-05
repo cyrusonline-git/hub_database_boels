@@ -210,24 +210,25 @@
     async function haalFeiten() { if (feiten) return feiten; const r = await fetch(FEITEN_URL, { headers: { Accept: 'application/json' } }); feiten = r.ok ? await r.json() : {}; setTimeout(() => feiten = null, 300000); return feiten; }
     const meervoud = (n, een, veel) => n === 1 ? een : veel;
     async function voerUit(zin) {
-        const z = zin.toLowerCase(), nr = (z.replace(/\s+/g, '').match(/\d{6,}/) || [])[0];
+        $('novaVoet').textContent = 'Gehoord: "' + zin + '"';
+        const z = zin.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), cijfers = z.replace(/(\d)[\s.,\-]+(?=\d)/g, '$1'), nr = (cijfers.match(/\d{6,}/) || [])[0];
         try {
-            if (/^(stop|slaap|ga slapen|gesprek uit|dat was het)/.test(z)) { zetGesprek(false); return spreek('Begrepen. Ik luister niet meer.'); }
-            if (/voorraad|project|contract|order/.test(z) && nr && DASH) { open(`${DASH}/voorraad/${nr}`, 'voorraadcheck'); return spreek(`Natuurlijk. De voorraadcheck voor ${nr.split('').join(' ')} staat open.`); }
-            if (/werkplaatsbord|werkplaats.*(bord|scherm|open)/.test(z) && DASH) { open(`${DASH}/werkplaats`, 'het werkplaatsbord'); return spreek('Het werkplaatsbord staat open.'); }
-            if (/werkplaats|nakijken|na te kijken|onderhoud/.test(z)) { const f = await haalFeiten(); const n = f.werkplaats_7d ?? 0; return spreek(n ? `De werkplaats moet de komende zeven dagen nog ${n} ${meervoud(n, 'machine', 'machines')} nakijken, verdeeld over ${f.werkplaats_contracten} ${meervoud(f.werkplaats_contracten, 'contract', 'contracten')}.` : 'De werkplaats hoeft de komende zeven dagen niets na te kijken voor de orders. Alles is direct te picken.'); }
+            if (/^(stop|slaap|ga slapen|gesprek uit|dat was (het|alles)|hou op)\b/.test(z)) { zetGesprek(false); return spreek('Begrepen. Ik luister niet meer.'); }
+            if (nr && DASH) { open(`${DASH}/voorraad/${nr}`, 'voorraadcheck'); return spreek(`Natuurlijk. De voorraadcheck voor ${nr.split('').join(' ')} staat open.`); }
+            if (/werkplaatsbord|werkplaats.*(bord|scherm|open|toon|laat)|(open|toon).*werkplaats/.test(z) && DASH) { open(`${DASH}/werkplaats`, 'het werkplaatsbord'); return spreek('Het werkplaatsbord staat open.'); }
+            if (/werkplaats|nakijk|na te kijken|onderhoud|repara|sleutel/.test(z)) { const f = await haalFeiten(); const n = f.werkplaats_7d ?? 0; return spreek(n ? `De werkplaats moet de komende zeven dagen nog ${n} ${meervoud(n, 'machine', 'machines')} nakijken, verdeeld over ${f.werkplaats_contracten} ${meervoud(f.werkplaats_contracten, 'contract', 'contracten')}.` : 'De werkplaats hoeft de komende zeven dagen niets na te kijken voor de orders. Alles is direct te picken.'); }
             if (/mijn werk/.test(z) && DASH) { open(`${DASH}/werkplaats/mijn`, 'mijn werk'); return spreek('Hier is het werk van vandaag.'); }
-            if (/hoeveel.*(order|lever)|orders vandaag|wat (moet|gaat) er (vandaag )?(weg|geleverd)/.test(z)) { const f = await haalFeiten(); if (/morgen/.test(z)) return spreek(`Morgen ${f.morgen === 1 ? 'staat er één order' : 'staan er ' + (f.morgen ?? 0) + ' orders'} gepland.`); return spreek(`Vandaag ${f.vandaag === 1 ? 'staat er één order' : 'staan er ' + (f.vandaag ?? 0) + ' orders'} om te leveren. ${f.vandaag_volledig ?? 0} daarvan ${meervoud(f.vandaag_volledig ?? 0, 'is', 'zijn')} volledig gepickt en ${f.geleverd ?? 0} ${meervoud(f.geleverd ?? 0, 'is', 'zijn')} al geleverd.`); }
-            if (/ophaal|ophalen|op te halen/.test(z)) { if (/open|toon|laat/.test(z) && DASH) { open(`${DASH}/in-huur/ophalen`, 'de ophaallijst'); return spreek('De ophaallijst staat open.'); } const f = await haalFeiten(); return spreek(`Er ${f.ophalen === 1 ? 'staat één ophaling' : 'staan ' + (f.ophalen ?? 0) + ' ophalingen'} open${f.ophalen_te_laat ? ', waarvan ' + f.ophalen_te_laat + ' te laat' : ''}.`); }
-            if (/planning|planbord/.test(z) && DASH) { open(`${DASH}/${/planbord/.test(z) ? 'planbord' : 'planning'}`, 'de planning'); return spreek(/morgen/.test(z) ? 'De planning staat open. Kies bovenaan morgen.' : 'De planning staat open.'); }
+            if (/(hoeveel|aantal|wat|welke).*(order|ordes|lever|levering|weg|uitlever)|orders? (van )?(vandaag|morgen)|(vandaag|morgen).*(order|lever|weg)/.test(z)) { const f = await haalFeiten(); if (/morgen/.test(z)) return spreek(`Morgen ${f.morgen === 1 ? 'staat er één order' : 'staan er ' + (f.morgen ?? 0) + ' orders'} gepland.`); return spreek(`Vandaag ${f.vandaag === 1 ? 'staat er één order' : 'staan er ' + (f.vandaag ?? 0) + ' orders'} om te leveren. ${f.vandaag_volledig ?? 0} daarvan ${meervoud(f.vandaag_volledig ?? 0, 'is', 'zijn')} volledig gepickt en ${f.geleverd ?? 0} ${meervoud(f.geleverd ?? 0, 'is', 'zijn')} al geleverd.`); }
+            if (/ophaal|ophalen|op te halen|retour|afgemeld/.test(z)) { if (/open|toon|laat/.test(z) && DASH) { open(`${DASH}/in-huur/ophalen`, 'de ophaallijst'); return spreek('De ophaallijst staat open.'); } const f = await haalFeiten(); return spreek(`Er ${f.ophalen === 1 ? 'staat één ophaling' : 'staan ' + (f.ophalen ?? 0) + ' ophalingen'} open${f.ophalen_te_laat ? ', waarvan ' + f.ophalen_te_laat + ' te laat' : ''}.`); }
+            if (/planning|planbord|plannen/.test(z) && DASH) { open(`${DASH}/${/planbord/.test(z) ? 'planbord' : 'planning'}`, 'de planning'); return spreek(/morgen/.test(z) ? 'De planning staat open. Kies bovenaan morgen.' : 'De planning staat open.'); }
             if (/vloot/.test(z) && DASH) { open(`${DASH}/vloot${/trend/.test(z) ? '/trend' : ''}`, 'de vloot'); return spreek(/trend/.test(z) ? 'De vloottrend staat open.' : 'De vlootmeters staan open.'); }
             if (/stockplanner|tekort/.test(z) && DASH) { open(`${DASH}/voorraad/planner`, 'de stockplanner'); return spreek('De stockplanner staat open.'); }
             if (/in huur/.test(z) && DASH) { open(`${DASH}/in-huur`, 'in huur'); return spreek('Het overzicht van alles in huur staat open.'); }
-            if (/zoek|klant/.test(z)) { const q = zin.replace(/.*?(zoek( naar)?|klant)\s*/i, '').trim(); if (q) { open(`${CORE}/admin/klanten?q=${encodeURIComponent(q)}`, 'de klanten'); return spreek(`Ik zoek naar ${q}.`); } }
+            if (/zoek|klant|vind/.test(z)) { const q = zin.replace(/.*?(zoek( naar)?|vind)\s*/i, '').replace(/^(de |een )?klant\s*/i, '').trim(); if (q) { open(`${CORE}/admin/klanten?q=${encodeURIComponent(q)}`, 'de klanten'); return spreek(`Ik zoek naar ${q}.`); } }
             if (/hoe laat|tijd/.test(z)) return spreek('Het is ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + '.');
-            if (/^(hallo|hoi|hey|goedemorgen|goedemiddag|goedenavond)/.test(z)) return spreek('Goedendag, Wim. Waarmee kan ik helpen?');
+            if (/^(hallo|hoi|hey|hee|goedemorgen|goedemiddag|goedenavond|goeiemorgen)\b/.test(z)) return spreek('Goedendag, Wim. Waarmee kan ik helpen?');
             if (/wat kun je|help/.test(z)) return spreek('Ik open de voorraadcheck, de planning, het werkplaatsbord, de ophaallijst en de vloot. En ik vertel hoeveel orders er vandaag weg moeten en wat de werkplaats moet nakijken.');
-            return spreek('Dat ken ik nog niet. Zeg bijvoorbeeld: open voorraadcheck, gevolgd door het nummer.');
+            return spreek('Ik hoorde: ' + zin + '. Dat ken ik nog niet. Zeg bijvoorbeeld: hoeveel orders vandaag, of open voorraadcheck gevolgd door het nummer.');
         } catch (e) { return spreek('Dat lukte niet. Probeer het zo nog eens.'); }
     }
 
@@ -250,7 +251,7 @@
         eenmalig = true; startLuisteren();
     });
     $('novaGesprek').addEventListener('click', () => { audio(); if (!gesprek) zorgScherm(); zetGesprek(!gesprek); if (gesprek) spreek(`${NAAM} luistert. Begin je zin met ${NAAM}.`); });
-    $('novaInvoer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { audio(); const z = e.target.value.trim(); e.target.value = ''; toonZin('jij', z); voerUit(z); } });
+    $('novaInvoer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { audio(); const z = e.target.value.trim().replace(new RegExp('^' + NAAM + '[,.!]?\\s*', 'i'), ''); e.target.value = ''; toonZin('jij', z); voerUit(z); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !paneel.hidden) { if (bron) try { bron.stop(); } catch (x) {} if (gesprek) zetGesprek(false); } });
 })();
 </script>
