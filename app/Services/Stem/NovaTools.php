@@ -32,8 +32,8 @@ class NovaTools
                 'inputSchema' => $obj(['machinenummer' => ['type' => 'string']], ['machinenummer'])],
             ['name' => 'ophaallijst', 'description' => 'Afgemelde contracten die nog opgehaald moeten worden, met geplande ophaaldatum. Optioneel tot en met een datum (JJJJ-MM-DD).',
                 'inputSchema' => $obj(['tot_en_met' => ['type' => 'string']])],
-            ['name' => 'collega_zoeken', 'description' => 'Telefoonnummer, functie en vestiging van een collega.',
-                'inputSchema' => $obj(['naam' => ['type' => 'string']], ['naam'])],
+            ['name' => 'collega_zoeken', 'description' => 'Telefoonnummer, functie en vestiging van een collega, op naam of op functie (bv. "vlootmanager", "werkplaatschef").',
+                'inputSchema' => $obj(['naam' => ['type' => 'string', 'description' => 'naam of functie']], ['naam'])],
             ['name' => 'apps_vragenlijst', 'description' => 'Lijst van vragen die over de andere apps beantwoord kunnen worden (tankapp, inhuur, projectschade, spoedverhuur, voorraad, scanner, Shell, en combinaties). Gebruik dit om de juiste vraag-id te vinden voor apps_vraag.',
                 'inputSchema' => $obj([])],
             ['name' => 'apps_vraag', 'description' => 'Beantwoord een vraag uit apps_vragenlijst met data uit die app(s). Geef de vraag-id en de oorspronkelijke vraag (voor depot en periode, bv. "deze maand in Rotterdam").',
@@ -104,11 +104,13 @@ class NovaTools
     {
         $woorden = array_filter(preg_split('/\s+/', trim($naam)), fn ($w) => mb_strlen($w) > 1);
 
-        return \App\Models\Employee::where('active', true)->where(function ($w) use ($woorden) {
+        $op = fn (string $kolom) => \App\Models\Employee::where('active', true)->where(function ($w) use ($woorden, $kolom) {
             foreach ($woorden as $x) {
-                $w->where('name', 'like', '%'.$x.'%');
+                $w->where($kolom, 'like', '%'.$x.'%');
             }
-        })->orderBy('name')->limit(3)->get(['name', 'function', 'depot', 'phone'])->toArray();
+        })->orderBy('name')->limit(5)->get(['name', 'function', 'depot', 'phone'])->toArray();
+
+        return $op('name') ?: $op('function');   // eerst op naam, anders op functie ("vlootmanager")
     }
 
     private static function appsVraag(User $user, string $id, string $tekst): array
