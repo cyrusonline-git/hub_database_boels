@@ -132,31 +132,44 @@
     new ResizeObserver(maat).observe(doek);
     function teken(nu) {
         if (!paneel.hidden) {
-            const w = doek.width, h = doek.height, cx = w / 2, cy = h / 2, basis = Math.min(w, h) * (INGEBED ? 0.17 : 0.24), t = (nu - t0) / 1000;
+            const w = doek.width, h = doek.height, cx = w / 2, cy = h / 2, t = (nu - t0) / 1000;
             const doel = modus === 'spreekt' ? 0.25 + niveau * 1.6 : modus === 'luistert' ? 0.22 + 0.1 * Math.sin(t * 2.4) : 0.07 + 0.04 * Math.sin(t * 1.1);
-            energie += (Math.min(1.2, doel) - energie) * 0.18;
+            energie += (Math.min(1.2, doel) - energie) * (INGEBED ? 0.06 : 0.18);
             const k = modus === 'luistert' ? '90,200,250' : '255,106,19';
             ctx.clearRect(0, 0, w, h);
-            const g = ctx.createRadialGradient(cx, cy, basis * 0.2, cx, cy, basis * (2.4 + energie));
-            g.addColorStop(0, `rgba(${k},${0.32 + energie * 0.3})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-            for (let i = 0; i < 3; i++) {
-                ctx.beginPath();
-                for (let p = 0; p <= 90; p++) {
-                    const a = p / 90 * Math.PI * 2, golf = stil ? 0 : Math.sin(a * (3 + i) + t * (1.5 + i * .6)) * basis * .07 * (energie * 2 + .2), r = basis * (1.16 + i * .3) + golf;
-                    p ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+            if (INGEBED) {
+                // Rustig (Wim 06-12-2026): de bol ademt langzaam (±6 s), af en toe een zachte lichtgolf naar buiten. Geen draaiende lijnen.
+                const basis = Math.min(w, h) * 0.2, adem = stil ? 0 : Math.sin(t * Math.PI * 2 / 6.5), schaal = 1 + adem * 0.06 + energie * 0.1;
+                const g = ctx.createRadialGradient(cx, cy, basis * 0.3, cx, cy, basis * (2.1 + adem * 0.25 + energie * 0.5));
+                g.addColorStop(0, `rgba(${k},${0.28 + adem * 0.06 + energie * 0.25})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+                if (!stil) {
+                    const periode = modus === 'spreekt' ? 2.6 : modus === 'luistert' ? 3.5 : 5.5;
+                    for (let q = 0; q < 2; q++) {
+                        const f = ((t / periode) + q / 2) % 1, r = basis * (1.15 + f * 1.25);
+                        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                        ctx.strokeStyle = `rgba(${k},${(1 - f) * (0.35 + energie * 0.3)})`; ctx.lineWidth = Math.max(1, basis * 0.025 * (1 - f) + 0.5); ctx.stroke();
+                    }
                 }
-                ctx.strokeStyle = `rgba(${k},${.5 - i * .14})`; ctx.lineWidth = Math.max(1, basis * .02); ctx.stroke();
-            }
-            if (INGEBED) {   // draaiende segmentringen en schaalverdeling (controlekamer)
-                for (let j = 0; j < 2; j++) {
-                    const R = basis * (2.08 + j * .3), rot = stil ? 0 : t * (j ? -.32 : .48) * (1 + energie), segs = j ? 24 : 5;
-                    for (let q = 0; q < segs; q++) { const a0 = rot + q / segs * Math.PI * 2; ctx.beginPath(); ctx.arc(cx, cy, R, a0, a0 + (Math.PI * 2 / segs) * (j ? .42 : .62)); ctx.strokeStyle = `rgba(${k},${j ? .32 : .6})`; ctx.lineWidth = basis * (j ? .035 : .07); ctx.stroke(); }
+                ctx.beginPath(); ctx.arc(cx, cy, basis * 1.18 * schaal, 0, Math.PI * 2); ctx.strokeStyle = `rgba(${k},0.22)`; ctx.lineWidth = 1; ctx.stroke();
+                const kern = ctx.createRadialGradient(cx - basis * .25, cy - basis * .3, basis * .1, cx, cy, basis * schaal);
+                kern.addColorStop(0, '#fff'); kern.addColorStop(.25, `rgb(${k})`); kern.addColorStop(1, `rgba(${k},.15)`);
+                ctx.beginPath(); ctx.arc(cx, cy, basis * schaal, 0, Math.PI * 2); ctx.fillStyle = kern; ctx.fill();
+            } else {
+                const basis = Math.min(w, h) * 0.24;
+                const g = ctx.createRadialGradient(cx, cy, basis * 0.2, cx, cy, basis * (2.4 + energie));
+                g.addColorStop(0, `rgba(${k},${0.32 + energie * 0.3})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+                for (let i = 0; i < 3; i++) {
+                    ctx.beginPath();
+                    for (let p = 0; p <= 90; p++) {
+                        const a = p / 90 * Math.PI * 2, golf = stil ? 0 : Math.sin(a * (3 + i) + t * (1.5 + i * .6)) * basis * .07 * (energie * 2 + .2), r = basis * (1.16 + i * .3) + golf;
+                        p ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+                    }
+                    ctx.strokeStyle = `rgba(${k},${.5 - i * .14})`; ctx.lineWidth = Math.max(1, basis * .02); ctx.stroke();
                 }
-                for (let q = 0; q < 72; q++) { const a0 = q / 72 * Math.PI * 2, r1 = basis * 2.78, r2 = r1 - basis * (q % 6 ? .07 : .16); ctx.beginPath(); ctx.moveTo(cx + Math.cos(a0) * r1, cy + Math.sin(a0) * r1); ctx.lineTo(cx + Math.cos(a0) * r2, cy + Math.sin(a0) * r2); ctx.strokeStyle = `rgba(${k},${q % 6 ? .18 : .4})`; ctx.lineWidth = 1; ctx.stroke(); }
+                const kern = ctx.createRadialGradient(cx - basis * .25, cy - basis * .3, basis * .1, cx, cy, basis * (1 + energie * .12));
+                kern.addColorStop(0, '#fff'); kern.addColorStop(.25, `rgb(${k})`); kern.addColorStop(1, `rgba(${k},.15)`);
+                ctx.beginPath(); ctx.arc(cx, cy, basis * (1 + energie * .12), 0, Math.PI * 2); ctx.fillStyle = kern; ctx.fill();
             }
-            const kern = ctx.createRadialGradient(cx - basis * .25, cy - basis * .3, basis * .1, cx, cy, basis * (1 + energie * .12));
-            kern.addColorStop(0, '#fff'); kern.addColorStop(.25, `rgb(${k})`); kern.addColorStop(1, `rgba(${k},.15)`);
-            ctx.beginPath(); ctx.arc(cx, cy, basis * (1 + energie * .12), 0, Math.PI * 2); ctx.fillStyle = kern; ctx.fill();
         }
         requestAnimationFrame(teken);
     }
