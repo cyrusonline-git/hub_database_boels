@@ -63,6 +63,9 @@
     .nova-hud .nova-schakel:focus-visible { outline: 2px solid #5ac8fa; outline-offset: 3px; }
     @keyframes nova-schakel { 0%, 100% { box-shadow: 0 0 0 3px rgba(255,106,19,.25), 0 0 10px rgba(255,106,19,.5); } 50% { box-shadow: 0 0 0 6px rgba(255,106,19,.12), 0 0 18px rgba(255,106,19,.8); } }
     .nova-hud .nova-taal { margin-left: auto; }
+    .nova-hud .nova-balk { display: block; width: min(100%, 420px); height: 0; opacity: 0; transition: height .45s cubic-bezier(.32,.72,0,1), opacity .45s ease; }
+    .nova-hud .nova-balk.aan { height: 36px; opacity: 1; }
+    @media (prefers-reduced-motion: reduce) { .nova-hud .nova-balk { transition: none; } }
     .nova-hud .status { display: none; }   /* luisteren/spreken zie je alleen aan de bol */
     .nova-hud .nova-tekst:has(#novaZin:empty) { display: none; }
     @media (max-width: 640px) { .nova-hud { flex-direction: column; align-items: stretch; } .nova-hud .nova-bol { width: 100%; height: 150px; } }
@@ -84,6 +87,7 @@
         </div>
         @php($uur = (int) now()->format('G'))
         <p class="nova-groet">{{ $uur < 12 ? 'Goedemorgen' : ($uur < 18 ? 'Goedemiddag' : 'Goedenavond') }}, {{ explode(' ', auth()->user()->name)[0] }}.</p>
+        <canvas class="nova-balk" id="novaBalk" aria-hidden="true"></canvas>
         <div class="nova-tekst" id="novaTekst" aria-live="polite"><span class="wie">{{ $novaNaam }}</span><span id="novaZin"></span></div>
         <div class="nova-voet" id="novaVoet">{{ \Illuminate\Support\Str::ucfirst(now()->locale('nl')->translatedFormat('l j F')) }}</div>
     </div>
@@ -175,6 +179,39 @@
     }
     requestAnimationFrame(teken);
 
+    // Spraakbalkjes (equalizer) onder de groet: alleen zichtbaar als Nova praat — Wim 06-12-2026
+    const balk = $('novaBalk'), bctx = balk ? balk.getContext('2d') : null;
+    let balkNiv = new Array(28).fill(0), balkData = null;
+    function tekenBalk() {
+        if (bctx) {
+            const actief = modus === 'spreekt' && analyser;
+            balk.classList.toggle('aan', actief || balkNiv.some((v) => v > 0.02));
+            if (balk.classList.contains('aan')) {
+                const d = Math.min(2, devicePixelRatio || 1), W = balk.clientWidth * d, H = 36 * d;
+                if (balk.width !== W || balk.height !== H) { balk.width = W; balk.height = H; }
+                if (actief) { balkData = balkData || new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(balkData); }
+                const n = balkNiv.length, half = n / 2;
+                for (let i = 0; i < n; i++) {
+                    // gespiegeld vanuit het midden; lage tonen in het midden, hogere naar buiten (stembereik ±80–4000 Hz)
+                    const afstand = Math.abs(i - (n - 1) / 2) / half, bin = 2 + Math.floor(afstand * 46);
+                    const doel = actief ? Math.pow((balkData[bin] || 0) / 255, 1.4) * (1 - afstand * 0.35) : 0;
+                    balkNiv[i] += (doel - balkNiv[i]) * (doel > balkNiv[i] ? 0.45 : 0.12);
+                }
+                bctx.clearRect(0, 0, W, H);
+                const bw = W / n, breed = Math.max(2 * d, bw * 0.42);
+                for (let i = 0; i < n; i++) {
+                    const hb = Math.max(2 * d, balkNiv[i] * H), x = i * bw + (bw - breed) / 2, y = (H - hb) / 2;
+                    const gr = bctx.createLinearGradient(0, y, 0, y + hb); gr.addColorStop(0, 'rgba(255,178,122,.95)'); gr.addColorStop(.5, 'rgba(255,106,19,.95)'); gr.addColorStop(1, 'rgba(255,178,122,.95)');
+                    bctx.fillStyle = gr; bctx.beginPath();
+                    if (bctx.roundRect) bctx.roundRect(x, y, breed, hb, breed / 2); else bctx.rect(x, y, breed, hb);
+                    bctx.fill();
+                }
+            }
+        }
+        requestAnimationFrame(tekenBalk);
+    }
+    if (bctx) requestAnimationFrame(tekenBalk);
+
     function zetModus(m, tekst) {
         modus = m;
         $('novaStip').className = 'stip ' + (m === 'spreekt' ? 'spreekt' : m === 'luistert' ? 'luistert' : '');
@@ -194,7 +231,7 @@
         if (ac) return ac;
         ac = new (window.AudioContext || window.webkitAudioContext)();
         const uit = ac.createGain(); uit.gain.value = 1; uit.connect(ac.destination);
-        analyser = ac.createAnalyser(); analyser.fftSize = 512; uit.connect(analyser);
+        analyser = ac.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.7; uit.connect(analyser);
         ac.__uit = uit;
         keten = maakKeten(EFFECT);
         return ac;
