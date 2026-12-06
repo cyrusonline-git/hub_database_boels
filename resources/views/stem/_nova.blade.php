@@ -51,6 +51,8 @@
     .nova-hud .nova-bediening button { flex: 0 0 auto; padding: 8px 16px; }
     .nova-hud .nova-typ { padding: 0; } .nova-hud .nova-typ input { background: rgba(23,28,36,.8); }
     .nova-hud .nova-voet { padding: 0; }
+    .nova-hud .status { display: none; }   /* luisteren/spreken zie je alleen aan de bol */
+    .nova-hud .nova-tekst:has(#novaZin:empty) { display: none; }
     @media (max-width: 640px) { .nova-hud { flex-direction: column; align-items: stretch; } .nova-hud .nova-bol { width: 100%; height: 150px; } }
     @media (prefers-reduced-motion: reduce) { .nova-hud::after { animation: none; display: none; } }
     @media (prefers-reduced-motion: reduce) { .nova-knop.actief { animation: none; } .nova-paneel { transition: none; } }
@@ -69,7 +71,7 @@
         </div>
         @php($uur = (int) now()->format('G'))
         <p class="nova-groet">{{ $uur < 12 ? 'Goedemorgen' : ($uur < 18 ? 'Goedemiddag' : 'Goedenavond') }}, {{ explode(' ', auth()->user()->name)[0] }}.</p>
-        <div class="nova-tekst" id="novaTekst" aria-live="polite"><span class="wie">{{ $novaNaam }}</span><span id="novaZin">Waarmee kan ik helpen? Vraag naar orders, de vloot, de werkplaats of open een scherm.</span></div>
+        <div class="nova-tekst" id="novaTekst" aria-live="polite"><span class="wie">{{ $novaNaam }}</span><span id="novaZin"></span></div>
         <div class="nova-bediening">
             <button type="button" id="novaPraat" title="Klik, spreek één opdracht in"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Praat</button>
             <button type="button" id="novaGesprek" title="Blijft luisteren; begin je zin met '{{ $novaNaam }}'">Gesprek aan</button>
@@ -424,7 +426,7 @@
         $('novaInvoer').placeholder = t('Of typ: hoeveel orders vandaag?', 'Or type: how many orders today?');
         const lopend = luistertNu; stopLuisteren(); herk = null; if (lopend && gesprek) setTimeout(() => startLuisteren(true), 300);
     }
-    $('novaTaal').addEventListener('click', () => { zetTaal(TAAL === 'nl' ? 'en' : 'nl'); spreek(t('Ik spreek nu Nederlands.', 'I will speak English now.')); });
+    $('novaTaal').addEventListener('click', () => { zetTaal(TAAL === 'nl' ? 'en' : 'nl'); if (!INGEBED) spreek(t('Ik spreek nu Nederlands.', 'I will speak English now.')); });
     zetTaal(TAAL);
     if ($('novaSys')) setInterval(() => { $('novaSys').textContent = 'CORE · online · ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }, 20000);
     $('novaPraat').addEventListener('click', () => {
@@ -433,7 +435,7 @@
         if (bron) try { bron.stop(); } catch (e) {}
         eenmalig = true; startLuisteren();
     });
-    $('novaGesprek').addEventListener('click', () => { audio(); if (!gesprek) zorgScherm(); zetGesprek(!gesprek); if (gesprek) spreek(t(`${NAAM} luistert. Begin je zin met ${NAAM}.`, `${NAAM} is listening. Start your sentence with ${NAAM}.`)); });
+    $('novaGesprek').addEventListener('click', () => { audio(); if (!gesprek) zorgScherm(); zetGesprek(!gesprek); if (gesprek && !INGEBED) spreek(t(`${NAAM} luistert. Begin je zin met ${NAAM}.`, `${NAAM} is listening. Start your sentence with ${NAAM}.`)); });
     $('novaInvoer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { audio(); const z = e.target.value.trim().replace(new RegExp('^' + NAAM + '[,.!]?\\s*', 'i'), ''); e.target.value = ''; toonZin('jij', z); voerUit(z); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !paneel.hidden) { if (bron) try { bron.stop(); } catch (x) {} if (gesprek) zetGesprek(false); } });
 })();
