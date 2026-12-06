@@ -1,5 +1,10 @@
 {{-- Stemassistent Nova (Wim 06-12-2026), fase 1. Vars: $novaNaam, $dashUrl, $ingebed (vast HUD-blok i.p.v. zwevende knop + popup). Alleen beheerders. --}}
 @php($ingebed = $ingebed ?? false)
+@php($novaOnderdelen = collect(\App\Support\DashboardTegels::catalogus())->map(fn ($t) => ['label' => $t[0], 'pad' => $t[2]])->values())
+@php($novaApps = auth()->user()->applications()->filter(fn ($a) => $a->url && $a->slug !== 'dashboard')->map(fn ($a) => ['naam' => $a->name, 'slug' => (string) $a->slug, 'url' => str_starts_with((string) $a->url, '/') ? url($a->url) : $a->url])->values())
+@php($novaLinks = \App\Models\QuickLink::where('active', true)->orderBy('sort_order')->get(['title', 'url'])->map(fn ($l) => ['naam' => $l->title, 'url' => $l->url])->values())
+@php($novaEffect = \App\Models\CoreInstelling::waarde('nova_effect', 'strak'))
+@php($novaDash = rtrim((string) $dashUrl, '/'))
 @push('styles')
 <style>
     .nova-knop { position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 76px); z-index: 1060; width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
@@ -103,14 +108,14 @@
 @push('scripts')
 <script>
 (function () {
-    const NAAM = @json($novaNaam), DASH = @json(rtrim((string) $dashUrl, '/')), CORE = @json(url('/'));
+    const NAAM = @json($novaNaam), DASH = @json($novaDash), CORE = @json(url('/'));
     const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten')), ZOEK_URL = @json(route('stem.zoek'));
     // Alle dashboardonderdelen bij naam te openen ("open dashboard", "ga naar planbord", "toon AVI")
-    const ONDERDELEN = @json(collect(\App\Support\DashboardTegels::catalogus())->map(fn ($t) => ['label' => $t[0], 'pad' => $t[2]])->values());
+    const ONDERDELEN = @json($novaOnderdelen);
     // CORE-applicaties van deze gebruiker ("open de schade-app", "ga naar offertes") — Wim 06-12-2026
-    const APPS = @json(auth()->user()->applications()->filter(fn ($a) => $a->url && $a->slug !== 'dashboard')->map(fn ($a) => ['naam' => $a->name, 'slug' => (string) $a->slug, 'url' => str_starts_with((string) $a->url, '/') ? url($a->url) : $a->url])->values());
+    const APPS = @json($novaApps);
     // Handige links / tools uit de linkerkolom van de startpagina ("open de kabelcalculator")
-    const LINKS = @json(\App\Models\QuickLink::where('active', true)->orderBy('sort_order')->get(['title', 'url'])->map(fn ($l) => ['naam' => $l->title, 'url' => $l->url])->values());
+    const LINKS = @json($novaLinks);
     const CSRF = document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = (id) => document.getElementById(id);
     const stil = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -167,7 +172,7 @@
     // ---------- Geluid: stem met subtiel computereffect + signaaltonen ----------
     let ac = null, keten = null, analyser = null;
     // Effect per instelling (Beheer → Stemassistent): licht | strak | computer
-    const EFFECT = @json(\App\Models\CoreInstelling::waarde('nova_effect', 'strak'));
+    const EFFECT = @json($novaEffect);
     function audio() {
         if (ac) return ac;
         ac = new (window.AudioContext || window.webkitAudioContext)();
