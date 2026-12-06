@@ -109,6 +109,8 @@
     const ONDERDELEN = @json(collect(\App\Support\DashboardTegels::catalogus())->map(fn ($t) => ['label' => $t[0], 'pad' => $t[2]])->values());
     // CORE-applicaties van deze gebruiker ("open de schade-app", "ga naar offertes") — Wim 06-12-2026
     const APPS = @json(auth()->user()->applications()->filter(fn ($a) => $a->url && $a->slug !== 'dashboard')->map(fn ($a) => ['naam' => $a->name, 'slug' => (string) $a->slug, 'url' => str_starts_with((string) $a->url, '/') ? url($a->url) : $a->url])->values());
+    // Handige links / tools uit de linkerkolom van de startpagina ("open de kabelcalculator")
+    const LINKS = @json(\App\Models\QuickLink::where('active', true)->orderBy('sort_order')->get(['title', 'url'])->map(fn ($l) => ['naam' => $l->title, 'url' => $l->url])->values());
     const CSRF = document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = (id) => document.getElementById(id);
     const stil = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -328,7 +330,7 @@
     async function zoek(soort, q) { const r = await fetch(ZOEK_URL + '?soort=' + soort + '&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } }); return r.ok ? ((await r.json()).resultaten || []) : []; }
     const mv = (n, een, veel) => (n === 1 ? een : veel);
     const VRAAG = /\b(hoeveel|hoe veel|aantal|welke|wat|wanneer|is er|zijn er|hebben we|staan er|how many|how much|what|which|when|is there|are there|do we have)\b/;
-    const OPEN = /\b(open|toon|laat|ga naar|naar|start|show|go to|bring up|pull up|display)\b/;
+    const OPEN = /\b(open|openen|opstarten|toon|tonen|laat|ga naar|naar|start|starten|show|go to|bring up|pull up|display|launch)\b/;
     const MORGEN = /\b(morgen|tomorrow)\b/, WEEK = /\b(week|komende dagen|coming days)\b/;
     const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[?!.,;:"']/g, ' ').replace(/\s+/g, ' ').trim();
     const cijfersUit = (s) => String(s || '').replace(/[^\d+]/g, '').replace(/^\+31/, '0').split('').join(' ');
@@ -338,6 +340,19 @@
         if (min < 60) return t(`${min} minuten geleden`, `${min} minutes ago`);
         const u = Math.round(min / 60); if (u < 48) return t(`${u} uur geleden`, `${u} hours ago`);
         return t(`${Math.round(u / 24)} dagen geleden`, `${Math.round(u / 24)} days ago`);
+    }
+
+    // CORE-applicatie of handige link bij naam (voorrang op onderwerpen als "scanner" of "retour")
+    function appOfLink(z) {
+        const kern = (txt) => norm(txt).replace(/\b(boels|app|applicatie|de|het|een|tool|tools|link)\b/g, ' ').replace(/[-_()]/g, ' ').replace(/\s+/g, ' ').trim();
+        const zs = z.replace(/[\s-]/g, ''), heelWoord = (w) => new RegExp('\\b' + w + '\\b').test(z);
+        const woorden = (n) => n.split(' ').filter((w) => w.length > 4 && !/^(aanvraagtool|aanvragen|industrial|rental|management)$/.test(w));
+        const lijst = APPS.map((a) => ({ naam: a.naam, url: a.url, sleutel: kern(a.naam), slug: (a.slug || '').replace(/[-_]/g, '') })).concat(LINKS.map((l) => ({ naam: l.naam, url: l.url, sleutel: kern(l.naam), slug: '' })));
+        return lijst.find((x) => x.sleutel && zs.includes(x.sleutel.replace(/ /g, '')))
+            || lijst.find((x) => x.slug && x.slug.length > 3 && zs.includes(x.slug))
+            || lijst.find((x) => { const w = woorden(x.sleutel); return w.length && w.every((y) => z.includes(y)); })
+            || lijst.find((x) => { const eerste = x.sleutel.split(' ')[0]; return eerste && eerste.length >= 3 && heelWoord(eerste); })
+            || null;
     }
 
     async function voerUit(zin) {
@@ -350,13 +365,19 @@
             if (/^(dank|bedankt|thanks|thank you|top|mooi|prima|cheers)\b/.test(z)) return spreek(t('Graag gedaan.', "You're welcome."));
             if (/^(hallo|hoi|hey|hee|goedemorgen|goedemiddag|goedenavond|goeiemorgen|hello|hi|good morning|good afternoon)\b/.test(z)) return spreek(t('Goedendag, Wim. Waarmee kan ik helpen?', 'Good day, Wim. How can I help?'));
             if (/(wat kun je|wat kan je|help|what can you do)/.test(z)) return spreek(t(
-                'Ik open elk onderdeel van het dashboard, alle applicaties in CORE, en de voorraadcheck bij een nummer. Je kunt me vragen naar orders van vandaag, morgen of deze week, wat er nog gepickt moet worden, ophalingen, contracten en klanten in huur, de factuurrun, ontbrekende PO-nummers, de vloot en wat er beschikbaar is, wat de werkplaats moet nakijken, wanneer de data is bijgewerkt, en het telefoonnummer van een collega.',
-                'I can open any part of the dashboard, every CORE application, and the stock check for a number. Ask me about orders for today, tomorrow or this week, what still needs picking, collections, contracts and customers on hire, the invoice run, missing PO numbers, the fleet and what is available, what the workshop needs to check, when the data was updated, or a colleague\'s phone number.'));
+                'Ik open elk onderdeel van het dashboard, alle applicaties en handige links in CORE, en de voorraadcheck bij een nummer. Je kunt me vragen naar orders van vandaag, morgen of deze week, wat er nog gepickt moet worden, ophalingen, contracten en klanten in huur, de factuurrun, ontbrekende PO-nummers, de vloot en wat er beschikbaar is, wat de werkplaats moet nakijken, wanneer de data is bijgewerkt, en het telefoonnummer van een collega.',
+                'I can open any part of the dashboard, every CORE application and useful link, and the stock check for a number. Ask me about orders for today, tomorrow or this week, what still needs picking, collections, contracts and customers on hire, the invoice run, missing PO numbers, the fleet and what is available, what the workshop needs to check, when the data was updated, or a colleague\'s phone number.'));
             if (/\b(hoe laat|tijd|what time)\b/.test(z)) return spreek(t('Het is ', 'It is ') + new Date().toLocaleTimeString(TAAL === 'en' ? 'en-GB' : 'nl-NL', { hour: '2-digit', minute: '2-digit' }) + '.');
             if (/\b(welke dag|datum|what day|date)\b/.test(z)) return spreek(t('Het is ', 'It is ') + new Date().toLocaleDateString(TAAL === 'en' ? 'en-GB' : 'nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }) + '.');
 
             // Nummer genoemd → voorraadcheck (contract of project)
             if (nr && DASH) { open(`${DASH}/voorraad/${nr}`, 'voorraadcheck'); return spreek(t(`De voorraadcheck voor ${nr.split('').join(' ')} staat open.`, `The stock check for ${nr.split('').join(' ')} is open.`)); }
+
+            // Applicatie of handige link openen
+            if (OPEN.test(z) || /\b(app|applicatie|tool|calculator)\b/.test(z)) {
+                const doel = appOfLink(z);
+                if (doel) { open(doel.url, doel.naam); return spreek(t(`${doel.naam} staat open.`, `${doel.naam} is open.`)); }
+            }
 
             // Collega opzoeken (telefoon / mail)
             const contact = z.match(/(?:nummer|telefoon(?:nummer)?|mobiel|mailadres|mail|email|e mail|contact(?:gegevens)?|phone(?: number)?|number|email address)\s+(?:van|of|from|voor)\s+(.+)$/) || z.match(/^(?:bel|wie is|call|who is)\s+(.+)$/);
@@ -453,13 +474,6 @@
                 const EXTRA = [['planbord', '/planbord', 'Planbord'], ['planning', '/planning', 'Planning'], ['stockplanner', '/voorraad/planner', 'Stockplanner'], ['tekort', '/voorraad/planner', 'Stockplanner'], ['trend', '/vloot/trend', 'Vloottrend'], ['in huur', '/in-huur', 'In huur'], ['on hire', '/in-huur', 'In huur'], ['avi', '/in-huur/avi', 'AVI'], ['weekhuur', '/in-huur/avi', 'AVI'], ['team', '/team', 'Acties per persoon'], ['acties', '/team', 'Acties per persoon'], ['management', '/overzicht', 'Managementoverzicht'], ['cijfers', '/overzicht', 'Managementoverzicht'], ['voorraadcheck', '/voorraad', 'Voorraadcheck'], ['stock check', '/voorraad', 'Voorraadcheck'], ['vloot', '/vloot', 'Vlootmeters'], ['fleet', '/vloot', 'Vlootmeters'], ['planning', '/planning', 'Planning'], ['dashboard', '/', 'Dashboard'], ['startscherm', '/', 'Dashboard']];
                 const hit = ONDERDELEN.slice().sort((a, b) => b.label.length - a.label.length).find(o => z.includes(norm(o.label))) || (EXTRA.find(([w]) => z.includes(w)) ? (([w, pad, label]) => ({ pad, label }))(EXTRA.find(([w]) => z.includes(w))) : null);
                 if (hit) { open(DASH + hit.pad, hit.label); return spreek(t(`${hit.label} staat open.`, `${hit.label} is open.`)); }
-            }
-            // CORE-applicatie bij naam
-            {
-                const kern = (txt) => norm(txt).replace(/\b(boels|app|applicatie|de|het|een)\b/g, ' ').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
-                const zk = ' ' + kern(z).replace(/ /g, '  ') + ' ', zs = z.replace(/[\s-]/g, '');
-                const app = APPS.find((a) => { const n = kern(a.naam); return (n && (zs.includes(n.replace(/ /g, '')) || n.split(' ').filter((w) => w.length > 3).some((w) => z.includes(w)))) || (a.slug && zs.includes(a.slug.replace(/[-_]/g, ''))); });
-                if (app && (OPEN.test(z) || /\b(app|applicatie)\b/.test(z) || kern(z) === kern(app.naam))) { open(app.url, app.naam); return spreek(t(`${app.naam} staat open.`, `${app.naam} is open.`)); }
             }
             if (/(core|startpagina|launcher|home)/.test(z) && OPEN.test(z)) { window.location.href = CORE + '/launcher'; return; }
 
