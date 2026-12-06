@@ -20,6 +20,20 @@ $app = require_once $root . '/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 
+if (isset($_GET['depots'])) {
+    foreach (['hire_lines', 'planning_lines', 'reservation_lines'] as $t) {
+        $up = DB::table($t)->max('upload_id');
+        echo "== $t (upload $up): contractprefix → aantal contracten\n";
+        foreach (DB::table($t)->where('upload_id', $up)->selectRaw('substr(contract_number,1,3) p, count(distinct contract_number) n')->groupBy('p')->orderByDesc('n')->get() as $r) echo "  {$r->p}: {$r->n}\n";
+        if ($t === 'hire_lines') foreach (DB::table($t)->where('upload_id', $up)->selectRaw('depot, count(*) n')->groupBy('depot')->get() as $r) echo "  depotkolom {$r->depot}: {$r->n}\n";
+    }
+    $pad = dirname($root, 2) . '/boels.sorai.nl/public_html/data/boels_inhuur.sqlite';
+    $pdo = new PDO('sqlite:' . $pad); $pdo->exec('PRAGMA query_only = ON');
+    echo "== oude app: depot → contractprefixen (alle regels)\n";
+    foreach ($pdo->query("SELECT d.name, substr(r.contract_number,1,3) p, count(*) n FROM rentals r LEFT JOIN depots d ON d.id=r.depot_id GROUP BY d.name, p ORDER BY d.name") as $r) echo "  {$r['name']} | {$r['p']} | {$r['n']}\n";
+    exit;
+}
+
 if (isset($_GET['schema'])) {
     $pad = dirname($root, 2) . '/boels.sorai.nl/public_html/data/boels_inhuur.sqlite';
     if (! is_file($pad)) $pad = dirname($root, 3) . '/boels.sorai.nl/public_html/data/boels_inhuur.sqlite';
