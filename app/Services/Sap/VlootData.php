@@ -88,6 +88,78 @@ class VlootData
             ->sortByDesc('totaal')->take($limiet)->values()->all();
     }
 
+    /**
+     * Tolerant zoeken (Nova): woord voor woord in de omschrijving of op subgroepnummer, getallen met eenheid
+     * gelijkgetrokken ("1000l" = "1000 liter" = "1000"). Eerst alle woorden moeten passen; anders de subgroepen die
+     * de meeste woorden bevatten. Het getal (bv. 1000) weegt zwaar zodat "tank 1000" niet de 500-tank geeft.
+     */
+    public function zoekSubgroepen(?string $depot, string $q, int $limiet = 3): array
+    {
+        $woorden = self::zoekWoorden($q);
+        if (! $woorden) {
+            return [];
+        }
+        $vl = $this->laatste();
+        if (! $vl) {
+            return [];
+        }
+        if (count($woorden) === 1 && preg_match('/^\d{4,6}$/', $woorden[0])) {
+            return $this->subgroepen($depot, $woorden[0], null, $limiet);   // subgroepnummer
+        }
+        $alt = fn (string $x) => array_merge([$x], self::VERWANT[$x] ?? []);
+        $alleTermen = collect($woorden)->flatMap($alt)->unique()->values();
+        $kandidaten = FleetItem::where('upload_id', $vl->id)->when($depot, fn ($b) => $b->where('depot', $depot))
+            ->where(fn ($w) => $alleTermen->each(fn ($x) => $w->orWhere('item_description', 'like', '%'.$x.'%')))
+            ->selectRaw('group_code, MAX(item_description) AS oms')->groupBy('group_code')->get();
+        $score = [];
+        foreach ($kandidaten as $k) {
+            $oms = mb_strtolower(str_replace(['-', '/'], ' ', (string) $k->oms));
+            $p = 0;
+            foreach ($woorden as $x) {
+                if (ctype_digit($x)) {
+                    $p += preg_match('/(?<!\d)'.$x.'(?!\d)/', $oms) ? 3 : -3;   // exact getal; ander getal (500 i.p.v. 1000) telt tegen
+                } elseif (str_contains($oms, $x)) {
+                    $p += 2;
+                } elseif (collect(self::VERWANT[$x] ?? [])->contains(fn ($v) => str_contains($oms, $v))) {
+                    $p += 1;   // verwant woord (brandstoftank ↔ dieseltank)
+                }
+            }
+            if ($p > 0) {
+                $score[(string) $k->group_code] = $p;
+            }
+        }
+        if (! $score) {
+            return [];
+        }
+        arsort($score);
+        $groepen = array_slice(array_keys($score), 0, max($limiet, 5));
+        $rijen = collect($this->subgroepen($depot, null, $groepen, 50))->keyBy('subgroep');
+
+        return collect($groepen)->map(fn ($g) => $rijen[$g] ?? null)->filter()->take($limiet)->values()->all();
+    }
+
+    /** Verwante woorden voor tolerant zoeken (spreektaal ↔ omschrijving in de vloot). */
+    public const VERWANT = [
+        'brandstoftank' => ['dieseltank', 'tank', 'brandstof'], 'dieseltank' => ['brandstoftank', 'tank', 'diesel'], 'tank' => ['tank'],
+        'aggregaat' => ['generator', 'aggr'], 'generator' => ['aggregaat'], 'heftruck' => ['vorkheftruck', 'heftruck'], 'verreiker' => ['telehandler', 'verreiker'],
+        'hoogwerker' => ['schaarlift', 'knikarm', 'hoogwerker'], 'schaarlift' => ['schaarhoogwerker', 'hoogwerker'], 'compressor' => ['compressor'],
+        'kachel' => ['heater', 'verwarming'], 'heater' => ['kachel'], 'lamp' => ['verlichting', 'led', 'lamp'], 'verlichting' => ['lamp', 'led'],
+        'pomp' => ['pomp', 'dompelpomp'], 'kabel' => ['verlengkabel', 'kabel'], 'container' => ['container', 'unit'],
+    ];
+
+    /** "is er nog een brandstoftank 1000l" → ['brandstoftank', '1000'] (getallen zonder eenheid, losse eenheden weg). */
+    public static function zoekWoorden(string $q): array
+    {
+        $q = mb_strtolower($q);
+        $q = preg_replace('/(\d)[.,](\d{3})\b/', '$1$2', $q);                 // 1.000 → 1000
+        $q = preg_replace('/(\d+)\s*(liter|ltr|l|kva|kw|kg|ton|t|meter|mtr|m|mm|cm|bar|v|volt|a|amp)\b/u', '$1', $q);
+        $q = strtr($q, ['duizend' => '1000', 'tweeduizend' => '2000', 'vijfhonderd' => '500']);
+        $stop = ['liter', 'ltr', 'l', 'kva', 'kw', 'stuks', 'stuk', 'een', 'de', 'het', 'van', 'voor', 'met', 'nog', 'er', 'is', 'zijn', 'beschikbaar', 'vrij', 'available', 'a', 'an', 'the'];
+        $w = array_values(array_filter(preg_split('/[\s\-\/]+/u', $q), fn ($x) => $x !== '' && ! in_array($x, $stop, true) && (mb_strlen($x) > 1 || ctype_digit($x))));
+
+        return array_values(array_unique($w));
+    }
+
     /** Eén subgroep: per depot de aantallen per status. */
     public function subgroep(string $groep): array
     {

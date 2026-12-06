@@ -107,7 +107,7 @@ class StemController extends Controller
             return ['resultaten' => $m];
         }
         if ($d['soort'] === 'vloot') {
-            $r = app(\App\Services\Sap\VlootData::class)->subgroepen(config('sap.depot') ?: '759', $q, null, 3);
+            $r = app(\App\Services\Sap\VlootData::class)->zoekSubgroepen(config('sap.depot') ?: '759', $q, 3);
 
             return ['resultaten' => collect($r)->map(fn ($x) => \Illuminate\Support\Arr::only($x, ['subgroep', 'omschrijving', 'totaal', 'beschikbaar', 'verhuurd', 'onderhoud', 'reparatie']))->values()];
         }

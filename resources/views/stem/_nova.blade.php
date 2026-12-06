@@ -34,6 +34,7 @@
     .nova-bediening button.oranje { background: #ff6a13; border-color: #ff6a13; color: #170800; }
     .nova-voet { padding: 0 16px 14px; font-size: 12px; color: #64707e; }
     .nova-voet a { color: #ff8a3d; }
+    .nova-voet a.nova-open { display: inline-block; margin-top: 6px; padding: 7px 14px; border-radius: 10px; background: #ff6600; color: #fff; font-weight: 600; font-size: 13px; text-decoration: none; }
     .nova-typ { display: flex; gap: 6px; padding: 0 16px 12px; }
     .nova-typ input { flex: 1; min-width: 0; background: #171c24; border: 1px solid rgba(148,163,184,.2); color: #eef2f6; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 14px; }
     /* Vast HUD-blok op de startpagina (Wim 06-12-2026): controlekamer-look, geen popup */
@@ -309,7 +310,10 @@
             .replace(/\b\d+\b/g, (m) => m.length > 9 ? m.split('').map((c) => woord(+c)).join(' ') : woord(parseInt(m, 10)));
     }
 
+    let geblokkeerd = null;
     async function spreek(tekst, opties = {}) {
+        // Kon het tabblad niet openen (Chrome blokkeert vensters zonder klik)? Zeg dan dat er een knop staat.
+        if (geblokkeerd && Date.now() < geblokkeerd.tot) { tekst = t(`Klik op de knop om ${geblokkeerd.wat} te openen.`, `Click the button to open ${geblokkeerd.wat}.`); geblokkeerd = null; }
         toonZin('nova', tekst);
         stopLuisteren();
         zetModus('spreekt', 'Denkt na');
@@ -373,7 +377,15 @@
     function open(url, wat) {
         if (scherm && !scherm.closed) { try { scherm.location.href = url; scherm.focus(); } catch (e) { scherm = window.open(url, 'nova_scherm'); } }
         else scherm = window.open(url, 'nova_scherm');
-        if (!scherm) { $('novaVoet').innerHTML = ''; const a = document.createElement('a'); a.href = url; a.target = 'nova_scherm'; a.rel = 'noopener'; a.textContent = 'Open ' + wat; $('novaVoet').append('Je browser hield het venster tegen. ', a); }
+        if (!scherm) {
+            // Chrome houdt een venster zonder klik tegen: toon een knop (eenmalig "pop-ups toestaan" in Chrome lost dit op)
+            $('novaVoet').innerHTML = ''; const a = document.createElement('a'); a.href = url; a.target = 'nova_scherm'; a.rel = 'noopener'; a.className = 'nova-open'; a.textContent = 'Open ' + wat;
+            a.addEventListener('click', () => { setTimeout(() => { $('novaVoet').innerHTML = ''; }, 300); });
+            $('novaVoet').append(a);
+            geblokkeerd = { wat, tot: Date.now() + 2000 };
+            return false;
+        }
+        return true;
     }
 
     // Bij een klik alvast het tweede venster klaarzetten: na spraak (zonder klik) zou de browser een nieuw venster tegenhouden
@@ -569,12 +581,12 @@
     window.novaTest = (tekst, stem, effect) => { audio(); return spreek(tekst, { stem, effect }); };
     if ($('novaSys')) setInterval(() => { $('novaSys').textContent = 'CORE · online · ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }, 20000);
     $('novaPraat')?.addEventListener('click', () => {
-        audio(); zorgScherm();
+        audio();
         if (modus === 'luistert' && !gesprek) { stopLuisteren(); zetModus('rust'); return; }
         if (bron) try { bron.stop(); } catch (e) {}
         eenmalig = true; startLuisteren();
     });
-    $('novaGesprek').addEventListener('click', () => { audio(); if (!gesprek) zorgScherm(); zetGesprek(!gesprek); if (gesprek && !INGEBED) spreek(t(`${NAAM} luistert. Begin je zin met ${NAAM}.`, `${NAAM} is listening. Start your sentence with ${NAAM}.`)); });
+    $('novaGesprek').addEventListener('click', () => { audio(); zetGesprek(!gesprek); if (gesprek && !INGEBED) spreek(t(`${NAAM} luistert. Begin je zin met ${NAAM}.`, `${NAAM} is listening. Start your sentence with ${NAAM}.`)); });
     $('novaInvoer')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { audio(); const z = e.target.value.trim().replace(new RegExp('^' + NAAM + '[,.!]?\\s*', 'i'), ''); e.target.value = ''; toonZin('jij', z); voerUit(z); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !paneel.hidden) { if (bron) try { bron.stop(); } catch (x) {} if (gesprek) zetGesprek(false); } });
 })();
