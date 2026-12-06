@@ -117,7 +117,7 @@
 <script>
 (function () {
     const NAAM = @json($novaNaam), DASH = @json($novaDash), CORE = @json(url('/'));
-    const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten')), ZOEK_URL = @json(route('stem.zoek'));
+    const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten')), ZOEK_URL = @json(route('stem.zoek')), DENK_URL = @json(route('stem.denk'));
     // Alle dashboardonderdelen bij naam te openen ("open dashboard", "ga naar planbord", "toon AVI")
     const ONDERDELEN = @json($novaOnderdelen);
     // CORE-applicaties van deze gebruiker ("open de schade-app", "ga naar offertes") — Wim 06-12-2026
@@ -430,6 +430,24 @@
             || null;
     }
 
+    // ---------- Brein (Claude Haiku via CORE): voor vragen die Nova zelf niet kent ----------
+    const gesprekGeheugen = [];
+    async function denk(zin) {
+        zetModus('denkt', t('Even kijken…', 'Let me check…'));
+        spreek(t('Even kijken.', 'Let me check.'));
+        let d = null;
+        try {
+            const r = await fetch(DENK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' },
+                body: JSON.stringify({ vraag: zin, taal: TAAL, geschiedenis: gesprekGeheugen.slice(-6) }) });
+            d = r.ok ? await r.json() : null;
+        } catch (e) {}
+        if (!d || !d.antwoord) return null;
+        gesprekGeheugen.push({ rol: 'user', tekst: zin }, { rol: 'assistant', tekst: d.antwoord });
+        if (bron) try { bron.stop(); } catch (e) {}
+        return spreek(d.antwoord);
+    }
+    const ADVIES = /(waarom|advies|adviseer|aanraden|nodig voor|wat heb ik nodig|welke? .*(moet|kies|nodig)|vergelijk|combineer|bereken|verband|tegelijk|zowel|en ook|als .* dan|which .* need|recommend|compare|why)/;
+
     async function voerUit(zin) {
         $('novaVoet').textContent = t('Gehoord: ', 'Heard: ') + '"' + zin + '"';
         const z = norm(zin), cijfers = z.replace(/(\d)[\s\-]+(?=\d)/g, '$1'), nr = (cijfers.match(/\d{6,}/) || [])[0];
@@ -520,6 +538,9 @@
                 return spreek(oud.length ? t(`Verouderd: ${oud.join(', ')}. De rest is actueel.`, `Out of date: ${oud.join(', ')}. Everything else is current.`) : t('Alle data is actueel.', 'All data is up to date.'));
             }
 
+            // Advies- en combinatievragen: meteen naar het brein (als dat is ingesteld)
+            if (ADVIES.test(z) && !(OPEN.test(z) && !VRAAG.test(z))) { const a = await denk(zin); if (a !== null) return a; }
+
             // Vloot / materieel beschikbaar
             if (/(vloot|bezetting|machines|materieel|beschikbaar|op voorraad|vrij|in onderhoud|in reparatie|fleet|occupancy|available|in stock|equipment)/.test(z) && !(OPEN.test(z) && !VRAAG.test(z))) {
                 const item = z.replace(/\b(hoeveel|hoe veel|aantal|zijn er|is er|hebben we|staan er|nog|er|op voorraad|beschikbaar|vrij|in|het|depot|de|een|van|onze|we|hebben|wij|staat|staan|is|zijn|how many|are|there|do|have|available|in stock|free|the|of|our|we|what|wat|welke|hoe|druk|vloot|fleet|bezetting|occupancy|machines|materieel|equipment|onderhoud|reparatie|maintenance|repair|nova)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -528,6 +549,7 @@
                         const r = await zoek('vloot', q);
                         if (r.length) { const m = r[0]; return spreek(t(`${m.omschrijving}: ${m.beschikbaar} beschikbaar, ${m.verhuurd} verhuurd, ${m.onderhoud} in onderhoud${m.reparatie ? ' en ' + m.reparatie + ' in reparatie' : ''}.${r.length > 1 ? ' Er zijn nog meer soorten met die naam.' : ''}`, `${m.omschrijving}: ${m.beschikbaar} available, ${m.verhuurd} on hire, ${m.onderhoud} in maintenance${m.reparatie ? ' and ' + m.reparatie + ' in repair' : ''}.${r.length > 1 ? ' There are more types with that name.' : ''}`)); }
                     }
+                    { const a = await denk(zin); if (a !== null) return a; }
                     return spreek(t(`Ik vind geen materieel dat ${item} heet in de vloot.`, `I can't find equipment called ${item} in the fleet.`));
                 }
                 const x = await f(), v = x.vloot || {};
@@ -552,6 +574,7 @@
             }
             if (/(core|startpagina|launcher|home)/.test(z) && OPEN.test(z)) { window.location.href = CORE + '/launcher'; return; }
 
+            { const a = await denk(zin); if (a !== null) return a; }
             return spreek(t(`Ik hoorde: ${zin}. Dat kan ik nog niet. Vraag me bijvoorbeeld hoeveel orders er vandaag zijn, of wat ik kan.`, `I heard: ${zin}. I can't do that yet. Ask me, for example, how many orders there are today, or what I can do.`));
         } catch (e) { return spreek(t('Dat lukte niet. Probeer het zo nog eens.', "That didn't work. Please try again in a moment.")); }
     }

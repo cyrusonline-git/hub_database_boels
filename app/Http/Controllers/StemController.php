@@ -125,12 +125,29 @@ class StemController extends Controller
         return ['resultaten' => $k->map(fn ($c) => ['naam' => $c->customer_name, 'nummer' => $c->customer_number, 'plaats' => $c->address_city, 'url' => url('/admin/klanten/'.$c->id)])];
     }
 
+    /** Vraag die Nova zelf niet herkent → Claude Haiku met tools die alleen lezen in CORE. */
+    public function denk(Request $request, \App\Services\Stem\NovaClaude $claude)
+    {
+        abort_unless(self::magNova($request->user()), 403);
+        $d = $request->validate(['vraag' => 'required|string|min:2|max:500', 'taal' => 'nullable|in:nl,en', 'geschiedenis' => 'nullable|array|max:10',
+            'geschiedenis.*.rol' => 'nullable|in:user,assistant', 'geschiedenis.*.tekst' => 'nullable|string|max:1000']);
+        if (! $claude->beschikbaar()) {
+            return ['antwoord' => null, 'reden' => 'niet_ingesteld'];
+        }
+        $start = microtime(true);
+        $antwoord = $claude->vraag($request->user(), $d['vraag'], $d['geschiedenis'] ?? [], $d['taal'] ?? 'nl');
+
+        return ['antwoord' => $antwoord, 'ms' => (int) ((microtime(true) - $start) * 1000)];
+    }
+
     public function beheer(ElevenLabs $el)
     {
         abort_unless(self::magNova(request()->user()), 403);
 
         return view('admin.stem.index', [
             'heeftSleutel' => (bool) CoreInstelling::geheim('elevenlabs_sleutel'),
+            'heeftClaude' => (bool) CoreInstelling::geheim('anthropic_sleutel'),
+            'claudeAan' => CoreInstelling::waarde('nova_claude', '1') === '1',
             'stem' => CoreInstelling::waarde('elevenlabs_stem'),
             'naam' => CoreInstelling::waarde('nova_naam', 'Nova'),
             'effect' => CoreInstelling::waarde('nova_effect', 'strak'),
@@ -144,7 +161,13 @@ class StemController extends Controller
     public function opslaan(Request $request)
     {
         abort_unless(self::magNova($request->user()), 403);
-        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:'.implode(',', array_keys(ElevenLabs::MODELLEN)), 'stability' => 'nullable|numeric|between:0,1', 'similarity' => 'nullable|numeric|between:0,1', 'style' => 'nullable|numeric|between:0,1', 'speed' => 'nullable|numeric|between:0.7,1.2']);
+        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:'.implode(',', array_keys(ElevenLabs::MODELLEN)), 'stability' => 'nullable|numeric|between:0,1', 'similarity' => 'nullable|numeric|between:0,1', 'style' => 'nullable|numeric|between:0,1', 'speed' => 'nullable|numeric|between:0.7,1.2', 'claude_sleutel' => 'nullable|string|max:300', 'claude_wissen' => 'nullable|boolean', 'claude_aan' => 'nullable|boolean']);
+        if (! empty($d['claude_wissen'])) {
+            CoreInstelling::zetGeheim('anthropic_sleutel', null);
+        } elseif (! empty($d['claude_sleutel'])) {
+            CoreInstelling::zetGeheim('anthropic_sleutel', trim($d['claude_sleutel']));
+        }
+        CoreInstelling::zet('nova_claude', $request->boolean('claude_aan') ? '1' : '0');
         if (! empty($d['sleutel_wissen'])) {
             CoreInstelling::zetGeheim('elevenlabs_sleutel', null);
         } elseif (! empty($d['sleutel'])) {

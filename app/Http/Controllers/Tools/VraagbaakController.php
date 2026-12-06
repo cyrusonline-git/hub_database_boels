@@ -66,6 +66,14 @@ class VraagbaakController extends Controller
         return response()->json(['ok' => false, 'fout' => 'Onbekende actie'], 400);
     }
 
+    /** Voor Nova (Claude-tool): dezelfde vraag-afhandeling, met dezelfde rechten en depotbeperking. */
+    public function voorNova($user, array $in): array
+    {
+        $r = $this->vraag(request(), $user, $in);
+
+        return is_array($r) ? $r : (array) json_decode($r->getContent(), true);
+    }
+
     private function vraag(Request $request, $user, array $in)
     {
         $tekst = trim((string) ($in['vraag'] ?? ''));

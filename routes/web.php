@@ -50,6 +50,7 @@ Route::middleware('auth')->group(function () {
     // Stemassistent Nova (Wim 06-12-2026) — fase 1, alleen beheerders
     Route::post('/stem/spreek', [\App\Http\Controllers\StemController::class, 'spreek'])->middleware('throttle:40,1')->name('stem.spreek');
     Route::get('/stem/feiten', [\App\Http\Controllers\StemController::class, 'feiten'])->middleware('throttle:30,1')->name('stem.feiten');
+    Route::post('/stem/denk', [\App\Http\Controllers\StemController::class, 'denk'])->middleware('throttle:20,1')->name('stem.denk');
     Route::get('/stem/zoek', [\App\Http\Controllers\StemController::class, 'zoek'])->middleware('throttle:60,1')->name('stem.zoek');
     // Handleidingen per app en rol (Wim 29-11-2026)
     Route::get('/handleidingen', [\App\Http\Controllers\HandleidingController::class, 'index'])->name('handleidingen.index');
