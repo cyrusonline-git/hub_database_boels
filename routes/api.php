@@ -69,6 +69,15 @@ Route::get('/internal/transport-middelen', function (Request $request) {
     return \App\Services\TransportTarief::middelen();
 });
 
+// Inhuur-app (inhuur.sorai.nl, zelfde server): welke contracten staan in de nieuwste WOW (alle depots)? Voor de
+// afstemming "contract afgesloten in InspHire, maar nog open in de inhuur-app". Alleen contractnummers. Zelfde IP-guard.
+Route::get('/internal/wow-contracten', function (Request $request) {
+    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
+    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+
+    return app(\App\Services\Sap\HireData::class)->wowContracten();
+});
+
 // Waar stond deze machine in huur (WOW)? Voor de schade-app op dezelfde server: vult bij het scannen van een
 // schade contract, klant en projectnummer in. Zelfde IP-guard; geeft alleen de benodigde velden terug.
 Route::get('/internal/hire/machines/{nummer}', function (Request $request, string $nummer) {

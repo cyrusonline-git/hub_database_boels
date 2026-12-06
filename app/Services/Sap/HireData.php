@@ -517,6 +517,21 @@ class HireData
         ];
     }
 
+    /** Inhuur-app: alle contractnummers (alle depots) in de nieuwste WOW + welke depots erin zitten. */
+    public function wowContracten(): array
+    {
+        $u = $this->laatsteUpload('wow');
+        if (! $u) {
+            return ['upload' => null, 'depots' => [], 'contracten' => []];
+        }
+
+        return [
+            'upload' => ['id' => $u->id, 'moment' => $u->created_at->toDateTimeString(), 'rapportdatum' => $u->rapportdatum?->toDateString()],
+            'depots' => HireLine::landelijk()->where('upload_id', $u->id)->distinct()->orderBy('depot')->pluck('depot')->values()->all(),
+            'contracten' => HireLine::landelijk()->where('upload_id', $u->id)->distinct()->orderBy('contract_number')->pluck('contract_number')->values()->all(),
+        ];
+    }
+
     /** Is dit een inhuurartikel? Op omschrijving — NIET op artikelstatus "Inhuur" (= staat in huur). */
     public static function isInhuurOmschrijving(?string $o): bool
     {

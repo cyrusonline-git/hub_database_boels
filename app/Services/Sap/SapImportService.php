@@ -86,6 +86,15 @@ class SapImportService
         });
         $this->ruimOp($opslag);
         \Illuminate\Support\Facades\Cache::forget('sap:stand'); // alle afgeleide caches direct verversen
+        if ($opslag === 'wow') {
+            // Seintje aan apps die op een nieuwe WOW reageren (inhuur-app: afstemming). Zij halen de data zelf op.
+            foreach (array_filter(array_map('trim', explode(',', (string) config('sap.wow_webhooks')))) as $url) {
+                try {
+                    \Illuminate\Support\Facades\Http::timeout(4)->post($url, ['upload_id' => $upload->id]);
+                } catch (\Throwable) {
+                }
+            }
+        }
         if (class_exists(\App\Models\AuditLog::class)) {
             try {
                 \App\Models\AuditLog::create(['user_id' => $userId, 'event' => 'sap_upload', 'auditable_type' => SapUpload::class, 'auditable_id' => $upload->id, 'new_values' => ['soort' => $soort, 'bestand' => $bestandsnaam, 'regels' => $res->regels]]);

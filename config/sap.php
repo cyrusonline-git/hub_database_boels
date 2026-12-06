@@ -20,6 +20,9 @@ return [
     'wow_alle_depots' => (bool) env('SAP_WOW_ALLE_DEPOTS', true),
     'wow_standaard_depot' => env('SAP_WOW_DEPOT', '759'),
 
+    // Na elke WOW-upload een POST naar deze adressen (komma-gescheiden); de app haalt daarna zelf de data op.
+    'wow_webhooks' => env('SAP_WOW_WEBHOOKS', 'https://inhuur.sorai.nl/hook/wow-bijgewerkt'),
+
     // Hoeveel uploads per bestandssoort de REGELS bewaard blijven (de upload-rij met
     // samenvatting blijft altijd staan, voor trends).
     'bewaar_snapshots' => (int) env('SAP_BEWAAR_SNAPSHOTS', 30),
