@@ -177,7 +177,7 @@
     </form>
 @endif
 
-@php($novaAan = $isAdmin && empty($alsRol) && app(\App\Services\Stem\ElevenLabs::class)->ingesteld())
+@php($novaAan = \App\Http\Controllers\StemController::magNova($u) && empty($alsRol) && app(\App\Services\Stem\ElevenLabs::class)->ingesteld())
 @php($metDash = ! empty($dashboardTegels))
 {{-- Zonder dashboardtoegang: welkomstkop en zoekbalk over de volle breedte (oude indeling). Met dashboard staan ze
      in de middenkolom, zodat Handige links en Jouw applicaties vanaf de bovenkant meelopen (Wim 13-11-2026). --}}

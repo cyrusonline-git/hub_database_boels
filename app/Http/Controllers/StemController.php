@@ -16,9 +16,18 @@ use Illuminate\Support\Facades\Storage;
  */
 class StemController extends Controller
 {
+    /**
+     * Nova is persoonlijk (Wim 06-12-2026: "NOVA is alleen voor mij"): alleen gebruikers in de instelling
+     * nova_gebruikers (komma-gescheiden user-id's, standaard 1 = Wim). Andere beheerders zien haar niet.
+     */
     public static function magNova($user): bool
     {
-        return $user && ($user->is_super_admin || $user->hasRole(['super-admin', 'administrator']));
+        if (! $user) {
+            return false;
+        }
+        $ids = array_filter(array_map('intval', explode(',', (string) CoreInstelling::waarde('nova_gebruikers', '1'))));
+
+        return in_array((int) $user->id, $ids, true);
     }
 
     public function spreek(Request $request, ElevenLabs $el)

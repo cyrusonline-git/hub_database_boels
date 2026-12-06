@@ -88,7 +88,9 @@
                             <li><a class="dropdown-item" href="{{ url('/admin/sap-uploads') }}">Uploads Smartview</a></li>
                             <li><a class="dropdown-item" href="{{ url('/admin/imports') }}">Import Engine</a></li>
                             <li><a class="dropdown-item" href="{{ url('/admin/handige-links') }}">Handige links (dashboard)</a></li>
-                            <li><a class="dropdown-item" href="{{ url('/admin/stemassistent') }}">Stemassistent (Nova)</a></li>
+                            @if(\App\Http\Controllers\StemController::magNova(auth()->user()))
+                                <li><a class="dropdown-item" href="{{ url('/admin/stemassistent') }}">Stemassistent (Nova)</a></li>
+                            @endif
                             <li><a class="dropdown-item" href="{{ url('/admin/audit-log') }}">Audit Log</a></li>
                             <li><a class="dropdown-item" href="{{ url('/admin/table-ownership') }}">Tabel-eigendom</a></li>
                         </ul>
