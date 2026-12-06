@@ -529,6 +529,7 @@ class HireData
             'upload' => ['id' => $u->id, 'moment' => $u->created_at->toDateTimeString(), 'rapportdatum' => $u->rapportdatum?->toDateString()],
             'depots' => HireLine::landelijk()->where('upload_id', $u->id)->distinct()->orderBy('depot')->pluck('depot')->values()->all(),
             'contracten' => HireLine::landelijk()->where('upload_id', $u->id)->distinct()->orderBy('contract_number')->pluck('contract_number')->values()->all(),
+            'inhuur' => $this->inhuurRegels(),   // inhuurartikelen (Inhuurartikel / Inhuur… / Diverse huur) met memo
         ];
     }
 
