@@ -107,6 +107,8 @@
     const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten')), ZOEK_URL = @json(route('stem.zoek'));
     // Alle dashboardonderdelen bij naam te openen ("open dashboard", "ga naar planbord", "toon AVI")
     const ONDERDELEN = @json(collect(\App\Support\DashboardTegels::catalogus())->map(fn ($t) => ['label' => $t[0], 'pad' => $t[2]])->values());
+    // CORE-applicaties van deze gebruiker ("open de schade-app", "ga naar offertes") — Wim 06-12-2026
+    const APPS = @json(auth()->user()->applications()->filter(fn ($a) => $a->url && $a->slug !== 'dashboard')->map(fn ($a) => ['naam' => $a->name, 'slug' => (string) $a->slug, 'url' => str_starts_with((string) $a->url, '/') ? url($a->url) : $a->url])->values());
     const CSRF = document.querySelector('meta[name=csrf-token]')?.content || '';
     const $ = (id) => document.getElementById(id);
     const stil = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -348,8 +350,8 @@
             if (/^(dank|bedankt|thanks|thank you|top|mooi|prima|cheers)\b/.test(z)) return spreek(t('Graag gedaan.', "You're welcome."));
             if (/^(hallo|hoi|hey|hee|goedemorgen|goedemiddag|goedenavond|goeiemorgen|hello|hi|good morning|good afternoon)\b/.test(z)) return spreek(t('Goedendag, Wim. Waarmee kan ik helpen?', 'Good day, Wim. How can I help?'));
             if (/(wat kun je|wat kan je|help|what can you do)/.test(z)) return spreek(t(
-                'Ik open elk onderdeel van het dashboard en de voorraadcheck bij een nummer. Je kunt me vragen naar orders van vandaag, morgen of deze week, wat er nog gepickt moet worden, ophalingen, contracten en klanten in huur, de factuurrun, ontbrekende PO-nummers, de vloot en wat er beschikbaar is, wat de werkplaats moet nakijken, wanneer de data is bijgewerkt, en het telefoonnummer van een collega.',
-                'I can open any part of the dashboard, and the stock check for a number. Ask me about orders for today, tomorrow or this week, what still needs picking, collections, contracts and customers on hire, the invoice run, missing PO numbers, the fleet and what is available, what the workshop needs to check, when the data was updated, or a colleague\'s phone number.'));
+                'Ik open elk onderdeel van het dashboard, alle applicaties in CORE, en de voorraadcheck bij een nummer. Je kunt me vragen naar orders van vandaag, morgen of deze week, wat er nog gepickt moet worden, ophalingen, contracten en klanten in huur, de factuurrun, ontbrekende PO-nummers, de vloot en wat er beschikbaar is, wat de werkplaats moet nakijken, wanneer de data is bijgewerkt, en het telefoonnummer van een collega.',
+                'I can open any part of the dashboard, every CORE application, and the stock check for a number. Ask me about orders for today, tomorrow or this week, what still needs picking, collections, contracts and customers on hire, the invoice run, missing PO numbers, the fleet and what is available, what the workshop needs to check, when the data was updated, or a colleague\'s phone number.'));
             if (/\b(hoe laat|tijd|what time)\b/.test(z)) return spreek(t('Het is ', 'It is ') + new Date().toLocaleTimeString(TAAL === 'en' ? 'en-GB' : 'nl-NL', { hour: '2-digit', minute: '2-digit' }) + '.');
             if (/\b(welke dag|datum|what day|date)\b/.test(z)) return spreek(t('Het is ', 'It is ') + new Date().toLocaleDateString(TAAL === 'en' ? 'en-GB' : 'nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }) + '.');
 
@@ -451,6 +453,13 @@
                 const EXTRA = [['planbord', '/planbord', 'Planbord'], ['planning', '/planning', 'Planning'], ['stockplanner', '/voorraad/planner', 'Stockplanner'], ['tekort', '/voorraad/planner', 'Stockplanner'], ['trend', '/vloot/trend', 'Vloottrend'], ['in huur', '/in-huur', 'In huur'], ['on hire', '/in-huur', 'In huur'], ['avi', '/in-huur/avi', 'AVI'], ['weekhuur', '/in-huur/avi', 'AVI'], ['team', '/team', 'Acties per persoon'], ['acties', '/team', 'Acties per persoon'], ['management', '/overzicht', 'Managementoverzicht'], ['cijfers', '/overzicht', 'Managementoverzicht'], ['voorraadcheck', '/voorraad', 'Voorraadcheck'], ['stock check', '/voorraad', 'Voorraadcheck'], ['vloot', '/vloot', 'Vlootmeters'], ['fleet', '/vloot', 'Vlootmeters'], ['planning', '/planning', 'Planning'], ['dashboard', '/', 'Dashboard'], ['startscherm', '/', 'Dashboard']];
                 const hit = ONDERDELEN.slice().sort((a, b) => b.label.length - a.label.length).find(o => z.includes(norm(o.label))) || (EXTRA.find(([w]) => z.includes(w)) ? (([w, pad, label]) => ({ pad, label }))(EXTRA.find(([w]) => z.includes(w))) : null);
                 if (hit) { open(DASH + hit.pad, hit.label); return spreek(t(`${hit.label} staat open.`, `${hit.label} is open.`)); }
+            }
+            // CORE-applicatie bij naam
+            {
+                const kern = (txt) => norm(txt).replace(/\b(boels|app|applicatie|de|het|een)\b/g, ' ').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+                const zk = ' ' + kern(z).replace(/ /g, '  ') + ' ', zs = z.replace(/[\s-]/g, '');
+                const app = APPS.find((a) => { const n = kern(a.naam); return (n && (zs.includes(n.replace(/ /g, '')) || n.split(' ').filter((w) => w.length > 3).some((w) => z.includes(w)))) || (a.slug && zs.includes(a.slug.replace(/[-_]/g, ''))); });
+                if (app && (OPEN.test(z) || /\b(app|applicatie)\b/.test(z) || kern(z) === kern(app.naam))) { open(app.url, app.naam); return spreek(t(`${app.naam} staat open.`, `${app.naam} is open.`)); }
             }
             if (/(core|startpagina|launcher|home)/.test(z) && OPEN.test(z)) { window.location.href = CORE + '/launcher'; return; }
 
