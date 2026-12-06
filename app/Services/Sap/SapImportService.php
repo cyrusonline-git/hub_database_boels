@@ -113,7 +113,7 @@ class SapImportService
         if ($oud->isEmpty()) {
             return;
         }
-        (self::REGELS[$soort] ?? ReservationLine::class)::whereIn('upload_id', $oud)->delete();
+        (self::REGELS[$soort] ?? ReservationLine::class)::withoutGlobalScopes()->whereIn('upload_id', $oud)->delete();   // alle depots
         SapUpload::whereIn('id', $oud)->update(['regels_opgeruimd' => true]);
     }
 }

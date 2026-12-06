@@ -18,6 +18,7 @@
     De Smartview-rapporten voeden het Industrial-dashboard en de andere apps. Exporteer ze in Smartview met de
     standaardnaam hieronder en sleep ze op de juiste kaart. CORE herkent het bestand aan de kopregel;
     een verkeerd bestand wordt geweigerd. Alleen contracten van depot <strong>{{ config('sap.depot') ?: 'alle' }}</strong> worden meegenomen; de vlootvoorraad bevat alle Industrial-depots.
+    @if(config('sap.wow_alle_depots'))De WOW wordt voor <strong>alle Industrial-depots</strong> ingelezen (depotnummers uit de infrastructuur); dashboards, Nova en klantportalen tonen daarvan alleen depot <strong>{{ config('sap.wow_standaard_depot') }}</strong>.@endif
 </p>
 
 <div class="row g-3 mb-4">

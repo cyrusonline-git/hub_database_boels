@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * WOW — "What's Out Where": alles wat in huur staat (Crystal Reports .xls,
- * kop op rij 2, één regel per artikel per contract). Alleen contracten van
- * config('sap.depot') (eerste 3 cijfers van het contractnummer). Kolom lm negeren.
+ * kop op rij 2, één regel per artikel per contract). Met sap.wow_alle_depots: alle Industrial-depots
+ * (nummers uit org_depots); anders alleen config('sap.depot'). Bestaande schermen zien via de global scope
+ * van HireLine alleen sap.wow_standaard_depot (759). Kolom lm negeren.
  * EstRtDate gelijk aan de rapportdatum (= dominante waarde) betekent: geen
  * einddatum bekend → NULL.
  */
@@ -20,6 +21,24 @@ class WowImporter
     {
         $r = new ImportResultaat;
         $depot = (string) config('sap.depot', '');
+        // Landelijke WOW: alle depotnummers uit de infrastructuur (org_depots.number, bv. "762, 9273").
+        // Trends/samenvatting blijven op het standaarddepot, zodat bestaande dashboards niet verspringen.
+        $standaard = (string) config('sap.wow_standaard_depot', '');
+        $toegestaan = null;
+        if (config('sap.wow_alle_depots')) {
+            $toegestaan = [];
+            foreach (\App\Models\OrgDepot::query()->whereNotNull('number')->pluck('number') as $nrs) {
+                foreach (preg_split('/[\s,;\/]+/', (string) $nrs) as $n) {
+                    if (preg_match('/^\d{3}$/', $n)) {
+                        $toegestaan[$n] = true;
+                    }
+                }
+            }
+            if ($standaard !== '') {
+                $toegestaan[$standaard] = true;
+            }
+        }
+        $perDepot = [];
         $c = fn (string $naam) => $k[mb_strtolower($naam)] ?? null;
         $kol = [
             'exdp' => $c('ExDp'), 'cid' => $c('CID'), 'item' => $c('Item Number'), 'oms' => $c('Item Description'), 'qty' => $c('Qty Out'),
@@ -61,7 +80,8 @@ class WowImporter
                 $r->overgeslagen++;
                 continue;
             }
-            if ($depot !== '' && ! str_starts_with($contract, $depot)) {
+            $prefix = substr($contract, 0, 3);
+            if ($toegestaan !== null ? ! isset($toegestaan[$prefix]) : ($depot !== '' && ! str_starts_with($contract, $depot))) {
                 $r->overgeslagen++;
                 continue;
             }
@@ -109,7 +129,17 @@ class WowImporter
                 'exdp' => SapBestand::tekst($v($rij, 'exdp')),
                 'cid' => SapBestand::tekst($v($rij, 'cid')),
             ];
+            if (count($buffer) >= 500) {
+                HireLine::insert($buffer);
+                $buffer = [];
+            }
             $r->regels++;
+            $perDepot[$prefix]['regels'] = ($perDepot[$prefix]['regels'] ?? 0) + 1;
+            $perDepot[$prefix]['contracten'][$contract] = true;
+            $perDepot[$prefix]['weekhuur'] = ($perDepot[$prefix]['weekhuur'] ?? 0) + $whr * $qty;
+            if ($standaard !== '' && $prefix !== $standaard) {
+                continue;   // samenvatting/trend alleen voor het standaarddepot
+            }
             $contracten[$contract] = true;
             $weekTotaal += $whr * $qty;
             $kn = SapBestand::tekst($v($rij, 'accnaam')) ?? ($klantnr ?? '?');
@@ -119,10 +149,6 @@ class WowImporter
             }
             if (str_contains($status, 'To Collect')) {
                 $toCollect++;
-            }
-            if (count($buffer) >= 500) {
-                HireLine::insert($buffer);
-                $buffer = [];
             }
         }
         if ($buffer) {
@@ -136,6 +162,8 @@ class WowImporter
             'projecten' => count($perProject),
             'to_collect_regels' => $toCollect,
             'top_klanten' => array_map(fn ($b) => round($b, 2), array_slice($perKlant, 0, 10, true)),
+            'depot' => $standaard ?: null,
+            'per_depot' => collect($perDepot)->map(fn ($d) => ['regels' => $d['regels'], 'contracten' => count($d['contracten']), 'weekhuur' => round($d['weekhuur'], 2)])->sortKeys()->all(),
         ];
 
         return $r;

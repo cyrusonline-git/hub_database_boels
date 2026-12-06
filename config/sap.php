@@ -15,6 +15,11 @@ return [
     // Leeg = alles (voor een Industrial-brede export later).
     'depot' => env('SAP_DEPOT', '759'),
 
+    // WOW: alle Industrial-depots inlezen (alleen nummers die in de infrastructuur staan, org_depots.number),
+    // maar bestaande schermen/API's zien standaard alleen dit depot (HireLine global scope). Leeg = alles.
+    'wow_alle_depots' => (bool) env('SAP_WOW_ALLE_DEPOTS', true),
+    'wow_standaard_depot' => env('SAP_WOW_DEPOT', '759'),
+
     // Hoeveel uploads per bestandssoort de REGELS bewaard blijven (de upload-rij met
     // samenvatting blijft altijd staan, voor trends).
     'bewaar_snapshots' => (int) env('SAP_BEWAAR_SNAPSHOTS', 30),

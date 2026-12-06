@@ -49,7 +49,7 @@ class HireData
             'upload' => $this->uploadInfo($u),
             'weekhuur' => (float) ($u->samenvatting['weekhuur'] ?? 0),
             'contracten' => $u->contracten,
-            'regels' => $u->regels,
+            'regels' => (clone $basis)->count(),   // standaarddepot (landelijke WOW bevat meer)
             'to_collect_regels' => (int) ((clone $basis)->where('status', 'like', '%To Collect%')->count()),
             'to_collect_contracten' => (int) ((clone $basis)->where('status', 'like', '%To Collect%')->distinct()->count('contract_number')),
             'per_klant' => $perKlant,
@@ -163,13 +163,14 @@ class HireData
         return $q->orderByDesc($sort)->get();
     }
 
-    public function contract(string $nr): ?array
+    /** @param bool $landelijk true = ook buiten het standaarddepot (alleen de inhuur-app) */
+    public function contract(string $nr, bool $landelijk = false): ?array
     {
         $u = $this->laatsteUpload('wow');
         if (! $u) {
             return null;
         }
-        $regels = HireLine::where('upload_id', $u->id)->where('contract_number', $nr)->orderBy('item_description')->get();
+        $regels = ($landelijk ? HireLine::landelijk() : HireLine::query())->where('upload_id', $u->id)->where('contract_number', $nr)->orderBy('item_description')->get();
         if ($regels->isEmpty()) {
             return null;
         }
@@ -320,7 +321,7 @@ class HireData
         }
         $uploads = \App\Models\SapUpload::where('soort', 'wow')->where('regels_opgeruimd', false)->orderByDesc('id')->pluck('created_at', 'id');
         foreach ($uploads as $id => $moment) {
-            $regels = HireLine::where('upload_id', $id)->where('item_number', $nr)->orderByDesc('hire_date')->get()
+            $regels = HireLine::landelijk()->where('upload_id', $id)->where('item_number', $nr)->orderByDesc('hire_date')->get()   // schade-app: landelijk
                 ->map(fn ($r) => [
                     'contract_number' => $r->contract_number, 'customer_name' => $r->customer_name, 'customer_number' => $r->customer_number,
                     'project_number' => $r->project_number, 'project_description' => $r->project_description, 'delivery_name' => $r->delivery_name,
@@ -400,7 +401,7 @@ class HireData
         static $cache = [];
         if (! $nummer && $contract !== '') {
             $cache[$contract] ??= (function () use ($contract) {
-                $w = HireLine::where('contract_number', $contract)->whereNotNull('project_number')->orderByDesc('upload_id')->first(['project_number', 'project_description']);
+                $w = HireLine::landelijk()->where('contract_number', $contract)->whereNotNull('project_number')->orderByDesc('upload_id')->first(['project_number', 'project_description']);
                 if ($w) {
                     return [$w->project_number, $w->project_description];
                 }
@@ -493,7 +494,7 @@ class HireData
      */
     public function contractOpzoeken(string $nr): ?array
     {
-        if ($c = $this->contract($nr)) {
+        if ($c = $this->contract($nr, true)) {
             $c['bron'] = 'wow';
             $c['inhuurregels'] = $this->inhuurRegels($nr);
 
@@ -529,7 +530,7 @@ class HireData
         if (! $u) {
             return [];
         }
-        $q = HireLine::where('upload_id', $u->id)->where(fn ($w) => $w->where('item_description', 'like', 'Inhuur%')
+        $q = HireLine::landelijk()->where('upload_id', $u->id)->where(fn ($w) => $w->where('item_description', 'like', 'Inhuur%')
             ->orWhere('item_description', 'like', 'Diverse huur%')->orWhere('item_description', 'like', 'Several rental%'));
         if ($contract) {
             $q->where('contract_number', $contract);
@@ -546,6 +547,21 @@ class HireData
 
     public function uploadInfo(?SapUpload $u): ?array
     {
-        return $u ? ['id' => $u->id, 'soort' => $u->soort, 'moment' => $u->created_at->toDateTimeString(), 'rapportdatum' => $u->rapportdatum?->toDateString(), 'door' => $u->user?->name, 'regels' => $u->regels, 'contracten' => $u->contracten, 'uren_oud' => (int) $u->created_at->diffInHours(now()), 'samenvatting' => $u->samenvatting] : null;
+        if (! $u) {
+            return null;
+        }
+        // Landelijke WOW: aantallen voor de apps blijven die van het standaarddepot (759); landelijk apart.
+        $sam = $u->samenvatting;
+        $regels = $u->regels;
+        $landelijk = null;
+        if (is_array($sam) && isset($sam['per_depot'])) {
+            $landelijk = ['regels' => $u->regels, 'per_depot' => $sam['per_depot']];
+            if (! empty($sam['depot']) && isset($sam['per_depot'][$sam['depot']])) {
+                $regels = $sam['per_depot'][$sam['depot']]['regels'];
+            }
+            unset($sam['per_depot'], $sam['depot']);
+        }
+
+        return ['id' => $u->id, 'soort' => $u->soort, 'moment' => $u->created_at->toDateTimeString(), 'rapportdatum' => $u->rapportdatum?->toDateString(), 'door' => $u->user?->name, 'regels' => $regels, 'contracten' => $u->contracten, 'uren_oud' => (int) $u->created_at->diffInHours(now()), 'samenvatting' => $sam] + ($landelijk ? ['landelijk' => $landelijk] : []);
     }
 }
