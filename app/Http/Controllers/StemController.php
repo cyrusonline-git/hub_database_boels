@@ -124,6 +124,8 @@ class StemController extends Controller
             'heeftSleutel' => (bool) CoreInstelling::geheim('elevenlabs_sleutel'),
             'stem' => CoreInstelling::waarde('elevenlabs_stem'),
             'naam' => CoreInstelling::waarde('nova_naam', 'Nova'),
+            'effect' => CoreInstelling::waarde('nova_effect', 'strak'),
+            'model' => CoreInstelling::waarde('elevenlabs_model', 'eleven_multilingual_v2'),
             'tegoed' => $el->tegoed(),
         ]);
     }
@@ -131,7 +133,7 @@ class StemController extends Controller
     public function opslaan(Request $request)
     {
         abort_unless(self::magNova($request->user()), 403);
-        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean']);
+        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:eleven_multilingual_v2,eleven_flash_v2_5']);
         if (! empty($d['sleutel_wissen'])) {
             CoreInstelling::zetGeheim('elevenlabs_sleutel', null);
         } elseif (! empty($d['sleutel'])) {
@@ -139,6 +141,8 @@ class StemController extends Controller
         }
         CoreInstelling::zet('elevenlabs_stem', trim((string) ($d['stem'] ?? '')) ?: null);
         CoreInstelling::zet('nova_naam', trim((string) ($d['naam'] ?? '')) ?: 'Nova');
+        CoreInstelling::zet('nova_effect', $d['effect'] ?? 'strak');
+        CoreInstelling::zet('elevenlabs_model', $d['model'] ?? 'eleven_multilingual_v2');
 
         return redirect()->route('admin.stem')->with('status', 'Stemassistent opgeslagen.');
     }

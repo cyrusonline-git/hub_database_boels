@@ -35,6 +35,23 @@
                 <input type="text" class="form-control" id="naam" name="naam" value="{{ $naam }}" maxlength="30">
                 <div class="form-text">Ook het woord waarmee je haar aanspreekt in de gespreksmodus ("{{ $naam }}, open de planning").</div>
             </div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="effect">Computereffect over de stem</label>
+                    <select class="form-select" id="effect" name="effect">
+                        @foreach(['geen' => 'Geen (pure stem)', 'licht' => 'Licht', 'strak' => 'Strak (aanbevolen)', 'computer' => 'Computer (boordcomputer)'] as $k => $l)
+                            <option value="{{ $k }}" @selected($effect === $k)>{{ $l }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="model">Stemmodel</label>
+                    <select class="form-select" id="model" name="model">
+                        <option value="eleven_multilingual_v2" @selected($model === 'eleven_multilingual_v2')>Beste klank (1 credit per teken)</option>
+                        <option value="eleven_flash_v2_5" @selected($model === 'eleven_flash_v2_5')>Snel en zuinig (½ credit per teken)</option>
+                    </select>
+                </div>
+            </div>
             <button class="btn btn-primary">Opslaan</button>
         </form>
     </div>

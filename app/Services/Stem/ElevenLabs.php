@@ -13,7 +13,11 @@ use Illuminate\Support\Facades\Storage;
  */
 class ElevenLabs
 {
-    public const MODEL = 'eleven_flash_v2_5';   // snel, meertalig (ook Nederlands), half zoveel credits
+    // Model uit de instelling: 'eleven_multilingual_v2' (beste klank, standaard) of 'eleven_flash_v2_5' (sneller, half zoveel credits)
+    public static function model(): string
+    {
+        return CoreInstelling::waarde('elevenlabs_model', 'eleven_multilingual_v2');
+    }
 
     public function ingesteld(): bool
     {
@@ -29,15 +33,15 @@ class ElevenLabs
         if (! $sleutel || ! $stem) {
             throw new \RuntimeException('De stemassistent is nog niet ingesteld (sleutel of stem ontbreekt).');
         }
-        $pad = 'stem/'.md5($stem.'|'.self::MODEL.'|'.$tekst).'.mp3';
+        $pad = 'stem/'.md5($stem.'|'.self::model().'|v2|'.$tekst).'.mp3';
         if (Storage::disk('local')->exists($pad)) {
             return $pad;
         }
         $r = Http::timeout(30)->withHeaders(['xi-api-key' => $sleutel, 'Accept' => 'audio/mpeg'])
             ->post('https://api.elevenlabs.io/v1/text-to-speech/'.rawurlencode($stem).'?output_format=mp3_44100_128', [
                 'text' => $tekst,
-                'model_id' => self::MODEL,
-                'voice_settings' => ['stability' => 0.6, 'similarity_boost' => 0.8, 'style' => 0.15, 'use_speaker_boost' => true],
+                'model_id' => self::model(),
+                'voice_settings' => ['stability' => 0.78, 'similarity_boost' => 0.9, 'style' => 0.0, 'use_speaker_boost' => true],   // strak en vlak: minder variatie
             ]);
         if (! $r->successful()) {
             $detail = $r->json('detail.message') ?? $r->json('detail.status') ?? $r->status();

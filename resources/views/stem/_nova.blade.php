@@ -162,22 +162,41 @@
 
     // ---------- Geluid: stem met subtiel computereffect + signaaltonen ----------
     let ac = null, keten = null, analyser = null;
+    // Effect per instelling (Beheer → Stemassistent): licht | strak | computer
+    const EFFECT = @json(\App\Models\CoreInstelling::waarde('nova_effect', 'strak'));
     function audio() {
         if (ac) return ac;
         ac = new (window.AudioContext || window.webkitAudioContext)();
+        const P = { licht: { lo: 60, hi: 12000, glans: 3, mod: 0, rand: .18, galm: .14, galmLen: .55 },
+                    strak: { lo: 140, hi: 8500, glans: 5, mod: .1, rand: .2, galm: .09, galmLen: .35 },
+                    computer: { lo: 220, hi: 6500, glans: 7, mod: .28, rand: .3, galm: .12, galmLen: .3 } }[EFFECT] || null;
         const uit = ac.createGain(); uit.gain.value = 1; uit.connect(ac.destination);
         analyser = ac.createAnalyser(); analyser.fftSize = 512; uit.connect(analyser);
-        const glans = ac.createBiquadFilter(); glans.type = 'peaking'; glans.frequency.value = 3200; glans.Q.value = 1.1; glans.gain.value = 3.5;
-        const droog = ac.createGain(); droog.gain.value = 0.9; glans.connect(droog); droog.connect(uit);
-        // dubbel randje (korte gemoduleerde vertraging)
-        const vert = ac.createDelay(0.05); vert.delayTime.value = 0.011; const vg = ac.createGain(); vg.gain.value = 0.22;
-        const lfo = ac.createOscillator(), diep = ac.createGain(); lfo.frequency.value = 0.3; diep.gain.value = 0.0018; lfo.connect(diep); diep.connect(vert.delayTime); lfo.start();
-        glans.connect(vert); vert.connect(vg); vg.connect(uit);
-        // korte "controlekamer"-galm
-        const len = Math.floor(ac.sampleRate * 0.55), imp = ac.createBuffer(2, len, ac.sampleRate);
-        for (let c = 0; c < 2; c++) { const d = imp.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-        const galm = ac.createConvolver(); galm.buffer = imp; const gg = ac.createGain(); gg.gain.value = 0.14; glans.connect(galm); galm.connect(gg); gg.connect(uit);
-        keten = glans;
+        // strak en gelijkmatig: compressor als laatste schakel
+        const comp = ac.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .12;
+        const naComp = ac.createGain(); naComp.gain.value = 1.35; comp.connect(naComp); naComp.connect(uit);
+        const ingang = ac.createGain();
+        if (!P) { ingang.connect(uit); keten = ingang; return ac; }
+        // boordcomputer-band: lage en hoge tonen iets weg, presence omhoog
+        const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = P.lo; hp.Q.value = .7;
+        const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = P.hi; lp.Q.value = .7;
+        const glans = ac.createBiquadFilter(); glans.type = 'peaking'; glans.frequency.value = 3000; glans.Q.value = 1.2; glans.gain.value = P.glans;
+        ingang.connect(hp); hp.connect(lp); lp.connect(glans);
+        const droog = ac.createGain(); droog.gain.value = .9; glans.connect(droog); droog.connect(comp);
+        // metalen glans: subtiele ringmodulatie (alleen strak/computer)
+        if (P.mod > 0) {
+            const ring = ac.createGain(); ring.gain.value = 0; const draag = ac.createOscillator(); draag.frequency.value = 52; draag.connect(ring.gain); draag.start();
+            const nat = ac.createGain(); nat.gain.value = P.mod; glans.connect(ring); ring.connect(nat); nat.connect(comp);
+        }
+        // dubbel randje
+        const vert = ac.createDelay(.05); vert.delayTime.value = .009; const vg = ac.createGain(); vg.gain.value = P.rand;
+        const lfo = ac.createOscillator(), diep = ac.createGain(); lfo.frequency.value = .3; diep.gain.value = .0015; lfo.connect(diep); diep.connect(vert.delayTime); lfo.start();
+        glans.connect(vert); vert.connect(vg); vg.connect(comp);
+        // korte controlekamer-galm
+        const len = Math.floor(ac.sampleRate * P.galmLen), imp = ac.createBuffer(2, len, ac.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = imp.getChannelData(c); for (let n = 0; n < len; n++) d[n] = (Math.random() * 2 - 1) * Math.pow(1 - n / len, 3.5); }
+        const galm = ac.createConvolver(); galm.buffer = imp; const gg = ac.createGain(); gg.gain.value = P.galm; glans.connect(galm); galm.connect(gg); gg.connect(comp);
+        keten = ingang;
         return ac;
     }
     function toon(soort) {
