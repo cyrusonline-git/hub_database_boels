@@ -42,7 +42,8 @@ class NovaClaude
         $naam = CoreInstelling::waarde('nova_naam', 'Nova');
         $system = "Je bent {$naam}, de spraakassistent van Boels Industrial (verhuur van materieel aan industrie). Je praat met {$user->name}.\n"
             .'Antwoord ALLEEN op basis van de gegevens die je met de tools ophaalt. Weet je het niet of geven de tools het niet, zeg dat eerlijk; verzin niets. '
-            .'Gebruik altijd eerst een tool als de vraag over voorraad, vloot, contracten, klanten, ophalen, planning, cijfers of collega\'s gaat. '
+            .'Gebruik altijd eerst een tool als de vraag over voorraad, vloot, contracten, klanten, offertes, ophalen, planning, cijfers, de andere apps (tankapp, inhuur, schades) of collega\'s gaat. '
+            .'Gaat de vraag over een bepaalde app (offertes, inhuur, schades, tankapp, scanner, transportplanner, servicedesk, keuringen, spoedverhuur, voorraad, Shell), gebruik dan app_tabellen en daarna app_query op die app. '
             .'Je antwoord wordt hardop voorgelezen: maximaal 3 korte zinnen, gewone spreektaal, geen opsommingstekens, geen tabellen, geen markdown, geen emoji. '
             .'Noem hooguit de 3 belangrijkste getallen. Vestiging zonder vermelding = depot Rotterdam-Europoort (759). '
             .($taal === 'en' ? 'Answer in English.' : 'Antwoord in het Nederlands.')
@@ -67,7 +68,7 @@ class NovaClaude
             $tools = NovaTools::definities();
             $response = $client->messages->create(model: self::MODEL, maxTokens: 1024, system: $system, tools: $tools, messages: $messages, outputConfig: ['effort' => 'low']);
             $rondes = 0;
-            while ($response->stopReason === 'tool_use' && $rondes++ < 5) {
+            while ($response->stopReason === 'tool_use' && $rondes++ < 6) {
                 $resultaten = [];
                 foreach ($response->content as $block) {
                     if ($block instanceof ToolUseBlock) {

@@ -125,6 +125,57 @@ class StemController extends Controller
         return ['resultaten' => $k->map(fn ($c) => ['naam' => $c->customer_name, 'nummer' => $c->customer_number, 'plaats' => $c->address_city, 'url' => url('/admin/klanten/'.$c->id)])];
     }
 
+    /** Ochtendbriefing op de startpagina: groet + orders, pickstand, accounts in afwachting, belangrijke signalen. */
+    public function briefing(Request $request)
+    {
+        $user = $request->user();
+        abort_unless(self::magNova($user), 403);
+        $f = $this->feiten($request);
+        $f = is_array($f) ? $f : (array) json_decode($f->getContent(), true);
+        $u = (int) now()->format('G');
+        $groet = $u < 12 ? 'Goedemorgen' : ($u < 18 ? 'Goedemiddag' : 'Goedenavond');
+        $mv = fn (int $n, string $een, string $veel) => $n === 1 ? $een : $veel;
+        $zinnen = [$groet.', '.explode(' ', (string) $user->name)[0].'.'];
+        $v = (int) ($f['vandaag'] ?? 0);
+        $zinnen[] = $v
+            ? "Er staan vandaag {$v} ".$mv($v, 'order', 'orders').' om uit te leveren, waarvan '.(int) ($f['vandaag_volledig'] ?? 0).' volledig gepickt door de expeditie.'
+            : 'Er staan vandaag geen orders om uit te leveren.';
+        if ($m = (int) ($f['morgen'] ?? 0)) {
+            $zinnen[] = "Morgen staan er {$m} ".$mv($m, 'order', 'orders').' gepland.';
+        }
+        $wacht = \App\Models\User::where('status', \App\Models\User::STATUS_PENDING)->count();
+        if ($wacht) {
+            $zinnen[] = 'Er '.$mv($wacht, 'wacht', 'wachten')." {$wacht} ".$mv($wacht, 'account', 'accounts').' op activatie.';
+        }
+        $belangrijk = [];
+        if ($n = (int) ($f['ophalen_te_laat'] ?? 0)) {
+            $belangrijk[] = "{$n} ".$mv($n, 'ophaling is', 'ophalingen zijn').' te laat';
+        }
+        if ($n = (int) ($f['referentie_ontbreekt'] ?? 0)) {
+            $belangrijk[] = "{$n} ".$mv($n, 'order heeft', 'orders hebben').' geen klantreferentie';
+        }
+        if ($n = (int) ($f['niet_op_scanner'] ?? 0)) {
+            $belangrijk[] = "{$n} ".$mv($n, 'order staat', 'orders staan').' niet op de scanner';
+        }
+        if ($n = (int) ($f['factuurrun_zonder_reden'] ?? 0)) {
+            $belangrijk[] = "{$n} ".$mv($n, 'contract', 'contracten').' uit de factuurrun zonder reden';
+        }
+        try {
+            foreach (app(\App\Services\Acties\ActiesService::class)->voorPersoon((string) $user->email, $user->employee_id ?? null) as $s) {
+                $belangrijk[] = mb_strtolower((string) $s['label']).' ('.(int) $s['aantal'].')';
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        $oud = collect($f['uploads'] ?? [])->where('verouderd', true)->pluck('label')->filter()->values();
+        if ($oud->isNotEmpty()) {
+            $belangrijk[] = 'de upload '.$oud->implode(' en ').' is verouderd';
+        }
+        $zinnen[] = $belangrijk ? 'Let op: '.implode(', ', array_slice($belangrijk, 0, 5)).'.' : 'Verder staat er niets bijzonders open. Een goede dag gewenst.';
+
+        return ['tekst' => implode(' ', $zinnen)];
+    }
+
     /** Vraag die Nova zelf niet herkent → Claude Haiku met tools die alleen lezen in CORE. */
     public function denk(Request $request, \App\Services\Stem\NovaClaude $claude)
     {

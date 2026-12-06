@@ -117,7 +117,7 @@
 <script>
 (function () {
     const NAAM = @json($novaNaam), DASH = @json($novaDash), CORE = @json(url('/'));
-    const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten')), ZOEK_URL = @json(route('stem.zoek')), DENK_URL = @json(route('stem.denk'));
+    const SPREEK_URL = @json(route('stem.spreek')), FEITEN_URL = @json(route('stem.feiten')), ZOEK_URL = @json(route('stem.zoek')), DENK_URL = @json(route('stem.denk')), BRIEFING_URL = @json(route('stem.briefing')), BREIN = @json(app(\App\Services\Stem\NovaClaude::class)->beschikbaar());
     // Alle dashboardonderdelen bij naam te openen ("open dashboard", "ga naar planbord", "toon AVI")
     const ONDERDELEN = @json($novaOnderdelen);
     // CORE-applicaties van deze gebruiker ("open de schade-app", "ga naar offertes") — Wim 06-12-2026
@@ -455,6 +455,11 @@
         try {
             // Gesprek / beleefdheid
             if (/^(stop|slaap|ga slapen|gesprek uit|dat was (het|alles)|hou op|stop listening|thats all|go to sleep)\b/.test(z)) { zetGesprek(false); return spreek(t('Begrepen. Ik luister niet meer.', 'Understood. I have stopped listening.')); }
+            // CLAUDE IS STANDAARD (Wim 06-12-2026): alles gaat naar het brein, behalve een expliciete opdracht
+            // ("open …", "start …", "ga naar …", "toon …"). Die opent Nova zelf, direct.
+            const OPDRACHT = /^(open|opent|start|ga naar|toon|laat (me )?(het |de )?\w+ zien|show|go to|launch)\b/;
+            if (BREIN && !OPDRACHT.test(z)) { const a = await denk(zin); if (a !== null) return a; }
+
             if (/^(dank|bedankt|thanks|thank you|top|mooi|prima|cheers)\b/.test(z)) return spreek(t('Graag gedaan.', "You're welcome."));
             if (/^(hallo|hoi|hey|hee|goedemorgen|goedemiddag|goedenavond|goeiemorgen|hello|hi|good morning|good afternoon)\b/.test(z)) return spreek(t('Goedendag, Wim. Waarmee kan ik helpen?', 'Good day, Wim. How can I help?'));
             if (/(wat kun je|wat kan je|help|what can you do)/.test(z)) return spreek(t(
@@ -462,6 +467,9 @@
                 'I can open any part of the dashboard, every CORE application and useful link, and the stock check for a number. Ask me about orders for today, tomorrow or this week, what still needs picking, collections, contracts and customers on hire, the invoice run, missing PO numbers, the fleet and what is available, what the workshop needs to check, when the data was updated, or a colleague\'s phone number.'));
             if (/\b(hoe laat|tijd|what time)\b/.test(z)) return spreek(t('Het is ', 'It is ') + new Date().toLocaleTimeString(TAAL === 'en' ? 'en-GB' : 'nl-NL', { hour: '2-digit', minute: '2-digit' }) + '.');
             if (/\b(welke dag|datum|what day|date)\b/.test(z)) return spreek(t('Het is ', 'It is ') + new Date().toLocaleDateString(TAAL === 'en' ? 'en-GB' : 'nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }) + '.');
+
+            // Vragen gaan METEEN naar het brein (Claude Haiku); alleen opdrachten ("open …") handelt Nova hieronder zelf af
+            if (BREIN && VRAAG.test(z) && !(OPEN.test(z) && !VRAAG.test(z))) { const a = await denk(zin); if (a !== null) return a; }
 
             // Nummer genoemd → voorraadcheck (contract of project)
             if (nr && DASH) { open(`${DASH}/voorraad/${nr}`, 'voorraadcheck'); return spreek(t(`De voorraadcheck voor ${nr.split('').join(' ')} staat open.`, `The stock check for ${nr.split('').join(' ')} is open.`)); }
@@ -539,7 +547,7 @@
             }
 
             // Advies- en combinatievragen: meteen naar het brein (als dat is ingesteld)
-            if (ADVIES.test(z) && !(OPEN.test(z) && !VRAAG.test(z))) { const a = await denk(zin); if (a !== null) return a; }
+            if (BREIN && ADVIES.test(z) && !OPEN.test(z)) { const a = await denk(zin); if (a !== null) return a; }
 
             // Vloot / materieel beschikbaar
             if (/(vloot|bezetting|machines|materieel|beschikbaar|op voorraad|vrij|in onderhoud|in reparatie|fleet|occupancy|available|in stock|equipment)/.test(z) && !(OPEN.test(z) && !VRAAG.test(z))) {
@@ -599,6 +607,26 @@
         if ($('novaInvoer')) $('novaInvoer').placeholder = t('Of typ: hoeveel orders vandaag?', 'Or type: how many orders today?');
         const lopend = luistertNu; stopLuisteren(); herk = null; if (lopend && gesprek) setTimeout(() => startLuisteren(true), 300);
     }
+    // ---------- Briefing: eerste bezoek van de dag op de startpagina ----------
+    (async () => {
+        if (!INGEBED) return;
+        const vandaag = new Date().toISOString().slice(0, 10);
+        try { if (localStorage.getItem('nova_briefing') === vandaag) return; } catch (e) {}
+        let tekst = null;
+        try { const r = await fetch(BRIEFING_URL, { headers: { Accept: 'application/json' } }); tekst = r.ok ? (await r.json()).tekst : null; } catch (e) {}
+        if (!tekst) return;
+        try { localStorage.setItem('nova_briefing', vandaag); } catch (e) {}
+        toonZin('nova', tekst);
+        const speel = () => { audio(); spreek(tekst); };
+        // Chrome speelt pas geluid na een klik of toets: lukt het niet meteen, dan bij je eerste klik op de pagina
+        const proef = new (window.AudioContext || window.webkitAudioContext)();
+        const mag = proef.state === 'running'; proef.close();
+        if (mag) { speel(); return; }
+        $('novaVoet').textContent = t('Klik ergens op de pagina om de ochtendbriefing te horen.', 'Click anywhere on the page to hear the briefing.');
+        const een = () => { document.removeEventListener('pointerdown', een, true); document.removeEventListener('keydown', een, true); speel(); };
+        document.addEventListener('pointerdown', een, true); document.addEventListener('keydown', een, true);
+    })();
+
     $('novaTaal').addEventListener('click', () => { zetTaal(TAAL === 'nl' ? 'en' : 'nl'); if (!INGEBED) spreek(t('Ik spreek nu Nederlands.', 'I will speak English now.')); });
     zetTaal(TAAL);
     window.novaTest = (tekst, stem, effect) => { audio(); return spreek(tekst, { stem, effect }); };
