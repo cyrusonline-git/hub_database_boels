@@ -21,6 +21,9 @@ $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 
 if (isset($_GET['depots'])) {
+    echo "== laatste uploads per soort: regels / overgeslagen\n";
+    foreach (DB::table('sap_uploads')->orderByDesc('id')->limit(12)->get(['id', 'soort', 'bestandsnaam', 'regels', 'overgeslagen', 'created_at']) as $u) echo "  #{$u->id} {$u->soort} | {$u->regels} regels | {$u->overgeslagen} overgeslagen | {$u->bestandsnaam} | {$u->created_at}\n";
+    echo "  config sap.depot = '" . config('sap.depot') . "'\n";
     foreach (['hire_lines', 'planning_lines', 'reservation_lines'] as $t) {
         $up = DB::table($t)->max('upload_id');
         echo "== $t (upload $up): contractprefix → aantal contracten\n";
