@@ -300,6 +300,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/hire/summary', [\App\Http\Controllers\Api\SapController::class, 'summary']);            // weekhuur/AVI per klant en project
     Route::get('/hire/contracts', [\App\Http\Controllers\Api\SapController::class, 'contracts']);        // in huur, per contract
     Route::get('/hire/contracts/{nr}', [\App\Http\Controllers\Api\SapController::class, 'contract']);
+    Route::get('/hire/lookup/{nr}', [\App\Http\Controllers\Api\SapController::class, 'lookup']);           // inhuur-app: contract opzoeken
+    Route::get('/hire/inhuur', [\App\Http\Controllers\Api\SapController::class, 'inhuur']);               // inhuur-app: inhuurartikelen (WOW)
     Route::get('/hire/to-collect', [\App\Http\Controllers\Api\SapController::class, 'toCollect']);       // ophaallijst
     Route::get('/hire/machines/{nummer}', [\App\Http\Controllers\Api\SapController::class, 'machine']);  // waar staat deze machine
     Route::get('/hire/invoice-run', [\App\Http\Controllers\Api\SapController::class, 'invoiceRun']);     // uit factuurrun + redenen

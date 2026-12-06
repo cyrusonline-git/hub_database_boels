@@ -54,6 +54,18 @@ class SapController extends Controller
         return $this->hire->contract($nr) ?? abort(404, 'Contract niet in de laatste WOW-export.');
     }
 
+    /** Inhuur-app: contract opzoeken (WOW, anders contractregels/reserveringen). */
+    public function lookup(string $nr)
+    {
+        return $this->hire->contractOpzoeken($nr) ?? abort(404, 'Contract niet gevonden in de uploads.');
+    }
+
+    /** Inhuur-app: inhuurartikelen in de laatste WOW (afstemming). */
+    public function inhuur(Request $r)
+    {
+        return ['upload' => $this->hire->uploadInfo($this->hire->laatsteUpload('wow')), 'data' => $this->hire->inhuurRegels($r->input('contract'))];
+    }
+
     public function toCollect(Request $r)
     {
         return ['upload' => $this->hire->uploadInfo($this->hire->laatsteUpload('wow')), 'data' => $this->hire->opTeHalen($r->input('van'), $r->input('tm'))];

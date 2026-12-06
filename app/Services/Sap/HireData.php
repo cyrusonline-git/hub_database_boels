@@ -487,6 +487,63 @@ class HireData
         return ['contract_number' => $nr, 'kop' => $regels->first(), 'regels' => $regels, 'note' => $note, 'upload' => $this->uploadInfo($u)];
     }
 
+    /**
+     * Contract opzoeken voor de inhuur-app (alleen lezen): eerst de laatste WOW, anders de contractregels
+     * (planning_lines) of de reserveringen (3.4) — een nieuw contract staat vaak nog niet in de WOW.
+     */
+    public function contractOpzoeken(string $nr): ?array
+    {
+        if ($c = $this->contract($nr)) {
+            $c['bron'] = 'wow';
+            $c['inhuurregels'] = $this->inhuurRegels($nr);
+
+            return $c;
+        }
+        $pl = \App\Models\PlanningLine::where('upload_id', \App\Models\PlanningLine::max('upload_id'))->where('contract_number', $nr)->first();
+        $rs = ReservationLine::where('upload_id', ReservationLine::max('upload_id'))->where('contract_number', $nr)->first();
+        if (! $pl && ! $rs) {
+            return null;
+        }
+
+        return [
+            'contract_number' => $nr, 'bron' => $pl ? 'contractregels' : 'reserveringen',
+            'customer_number' => $pl->customer_number ?? $rs->customer_number, 'customer_name' => $pl->customer_name ?? $rs->customer_name,
+            'project_number' => $pl->project_number ?? null, 'project_description' => null,
+            'delivery_name' => $rs->delivery_name ?? ($pl->place_of_delivery ?? null),
+            'delivery_address' => $rs->street ?? null, 'delivery_postal_code' => null, 'delivery_city' => $rs->city ?? null,
+            'your_reference' => $pl->their_ref ?? ($rs->customer_reference ?? null),
+            'inhuurregels' => [],
+        ];
+    }
+
+    /** Is dit een inhuurartikel? Op omschrijving — NIET op artikelstatus "Inhuur" (= staat in huur). */
+    public static function isInhuurOmschrijving(?string $o): bool
+    {
+        return (bool) preg_match('/^\s*(inhuur|diverse huur|several rental)/i', (string) $o);
+    }
+
+    /** Inhuurartikelen in de laatste WOW (optioneel van één contract), met de memo (Notes) = wat er is ingehuurd. */
+    public function inhuurRegels(?string $contract = null): array
+    {
+        $u = $this->laatsteUpload('wow');
+        if (! $u) {
+            return [];
+        }
+        $q = HireLine::where('upload_id', $u->id)->where(fn ($w) => $w->where('item_description', 'like', 'Inhuur%')
+            ->orWhere('item_description', 'like', 'Diverse huur%')->orWhere('item_description', 'like', 'Several rental%'));
+        if ($contract) {
+            $q->where('contract_number', $contract);
+        }
+
+        return $q->orderBy('contract_number')->get()->map(fn ($r) => [
+            'contract_number' => $r->contract_number, 'depot' => $r->depot, 'customer_number' => $r->customer_number, 'customer_name' => $r->customer_name,
+            'project_number' => $r->project_number, 'project_description' => $r->project_description,
+            'item_number' => $r->item_number, 'item_description' => $r->item_description, 'memo' => $r->notes,
+            'qty' => (float) $r->qty_out, 'hire_date' => $r->hire_date?->toDateString(), 'est_return_date' => $r->est_return_date?->toDateString(),
+            'status' => $r->status, 'weekly_hire_rate' => (float) $r->weekly_hire_rate, 'your_reference' => $r->your_reference,
+        ])->values()->all();
+    }
+
     public function uploadInfo(?SapUpload $u): ?array
     {
         return $u ? ['id' => $u->id, 'soort' => $u->soort, 'moment' => $u->created_at->toDateTimeString(), 'rapportdatum' => $u->rapportdatum?->toDateString(), 'door' => $u->user?->name, 'regels' => $u->regels, 'contracten' => $u->contracten, 'uren_oud' => (int) $u->created_at->diffInHours(now()), 'samenvatting' => $u->samenvatting] : null;
