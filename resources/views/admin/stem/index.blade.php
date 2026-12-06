@@ -35,24 +35,37 @@
                 <input type="text" class="form-control" id="naam" name="naam" value="{{ $naam }}" maxlength="30">
                 <div class="form-text">Ook het woord waarmee je haar aanspreekt in de gespreksmodus ("{{ $naam }}, open de planning").</div>
             </div>
-            <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="effect">Computereffect over de stem</label>
-                    <select class="form-select" id="effect" name="effect">
-                        @foreach(['geen' => 'Geen (pure stem)', 'licht' => 'Licht', 'strak' => 'Strak (aanbevolen)', 'computer' => 'Computer (boordcomputer)'] as $k => $l)
-                            <option value="{{ $k }}" @selected($effect === $k)>{{ $l }}</option>
-                        @endforeach
-                    </select>
-                </div>
+            <hr>
+            <h6 class="mb-1">Stem afstemmen</h6>
+            <p class="small text-muted">Kies, luister met <strong>Beluister</strong> en sla op als het goed klinkt. Elke nieuwe combinatie kost één keer credits; daarna komt hij uit de bewaarde opnames.</p>
+            <div class="row g-3 mb-2">
                 <div class="col-md-6">
                     <label class="form-label fw-semibold" for="model">Stemmodel</label>
                     <select class="form-select" id="model" name="model">
-                        <option value="eleven_multilingual_v2" @selected($model === 'eleven_multilingual_v2')>Beste klank (1 credit per teken)</option>
-                        <option value="eleven_flash_v2_5" @selected($model === 'eleven_flash_v2_5')>Snel en zuinig (½ credit per teken)</option>
+                        @foreach($modellen as $k => $l)<option value="{{ $k }}" @selected($af['model'] === $k)>{{ $l }}</option>@endforeach
                     </select>
                 </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="effect">Computereffect</label>
+                    <select class="form-select" id="effect" name="effect">
+                        @foreach(['geen' => 'Geen (pure stem)', 'licht' => 'Licht', 'strak' => 'Strak', 'computer' => 'Computer (boordcomputer)'] as $k => $l)<option value="{{ $k }}" @selected($effect === $k)>{{ $l }}</option>@endforeach
+                    </select>
+                </div>
+                @foreach([['stability', 'Stabiliteit', 'expressief', 'strak en gelijk', 0, 1, .01], ['similarity', 'Gelijkenis met de ontworpen stem', 'vrijer', 'zo gelijk mogelijk', 0, 1, .01], ['style', 'Stijl / nadruk', 'neutraal', 'veel karakter', 0, 1, .01], ['speed', 'Tempo', 'rustig', 'vlot', .7, 1.2, .01]] as [$k, $l, $links, $rechts, $min, $max, $stap])
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold d-flex justify-content-between" for="{{ $k }}">{{ $l }} <span class="text-muted fw-normal" id="{{ $k }}W">{{ number_format($af[$k], 2, ',', '') }}</span></label>
+                        <input type="range" class="form-range" id="{{ $k }}" name="{{ $k }}" min="{{ $min }}" max="{{ $max }}" step="{{ $stap }}" value="{{ $af[$k] }}" oninput="document.getElementById('{{ $k }}W').textContent = (+this.value).toFixed(2).replace('.', ',')">
+                        <div class="d-flex justify-content-between small text-muted"><span>{{ $links }}</span><span>{{ $rechts }}</span></div>
+                    </div>
+                @endforeach
             </div>
-            <button class="btn btn-primary">Opslaan</button>
+            <div class="input-group mb-3">
+                <input type="text" class="form-control" id="testzin" value="Goedemiddag, Wim. De voorraadcheck voor Alco staat open. Twee haakse slijpers staan nog in onderhoud.">
+                <button type="button" class="btn btn-outline-secondary" id="beluister" @disabled(!($heeftSleutel && $stem))><i class="bi bi-play-fill"></i> Beluister</button>
+            </div>
+            <div class="small text-muted mb-3" id="testMelding"></div>
+            <button class="btn btn-primary">Opslaan als standaard</button>
+
         </form>
     </div>
     <div class="col-lg-5">
@@ -78,6 +91,17 @@
     </div>
 </div>
 
+@push('scripts')
+<script>
+document.getElementById('beluister')?.addEventListener('click', () => {
+    if (!window.novaTest) { document.getElementById('testMelding').textContent = 'Nova is nog niet geladen; vul eerst sleutel en Voice-ID in en sla op.'; return; }
+    const v = (id) => document.getElementById(id).value;
+    document.getElementById('testMelding').textContent = 'Bezig…';
+    window.novaTest(v('testzin'), { model: v('model'), stability: v('stability'), similarity: v('similarity'), style: v('style'), speed: v('speed') }, v('effect'))
+        .then(() => { const voet = document.getElementById('novaVoet'); document.getElementById('testMelding').textContent = voet && /fout|weigert|kent|tegoed|Stem:/i.test(voet.textContent) ? voet.textContent : 'Afgespeeld.'; });
+});
+</script>
+@endpush
 @if($heeftSleutel && $stem)
     @include('stem._nova', ['novaNaam' => $naam, 'dashUrl' => \App\Models\Application::where('slug', 'dashboard')->value('url')])
 @endif

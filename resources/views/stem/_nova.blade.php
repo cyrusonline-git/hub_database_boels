@@ -173,40 +173,45 @@
     let ac = null, keten = null, analyser = null;
     // Effect per instelling (Beheer → Stemassistent): licht | strak | computer
     const EFFECT = @json($novaEffect);
+    const ketens = {};
     function audio() {
         if (ac) return ac;
         ac = new (window.AudioContext || window.webkitAudioContext)();
-        const P = { licht: { lo: 60, hi: 12000, glans: 3, mod: 0, rand: .18, galm: .14, galmLen: .55 },
-                    strak: { lo: 140, hi: 8500, glans: 5, mod: .1, rand: .2, galm: .09, galmLen: .35 },
-                    computer: { lo: 220, hi: 6500, glans: 7, mod: .28, rand: .3, galm: .12, galmLen: .3 } }[EFFECT] || null;
         const uit = ac.createGain(); uit.gain.value = 1; uit.connect(ac.destination);
         analyser = ac.createAnalyser(); analyser.fftSize = 512; uit.connect(analyser);
+        ac.__uit = uit;
+        keten = maakKeten(EFFECT);
+        return ac;
+    }
+    // Eén effectketen per soort (geen | licht | strak | computer), hergebruikt
+    function maakKeten(effect) {
+        if (ketens[effect]) return ketens[effect];
+        const uit = ac.__uit;
+        const P = { licht: { lo: 60, hi: 12000, glans: 3, mod: 0, rand: .18, galm: .14, galmLen: .55 },
+                    strak: { lo: 140, hi: 8500, glans: 5, mod: .1, rand: .2, galm: .09, galmLen: .35 },
+                    computer: { lo: 220, hi: 6500, glans: 7, mod: .28, rand: .3, galm: .12, galmLen: .3 } }[effect] || null;
+        const ingang = ac.createGain();
+        if (!P) { ingang.connect(uit); return ketens[effect] = ingang; }
         // strak en gelijkmatig: compressor als laatste schakel
         const comp = ac.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .12;
         const naComp = ac.createGain(); naComp.gain.value = 1.35; comp.connect(naComp); naComp.connect(uit);
-        const ingang = ac.createGain();
-        if (!P) { ingang.connect(uit); keten = ingang; return ac; }
         // boordcomputer-band: lage en hoge tonen iets weg, presence omhoog
         const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = P.lo; hp.Q.value = .7;
         const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = P.hi; lp.Q.value = .7;
         const glans = ac.createBiquadFilter(); glans.type = 'peaking'; glans.frequency.value = 3000; glans.Q.value = 1.2; glans.gain.value = P.glans;
         ingang.connect(hp); hp.connect(lp); lp.connect(glans);
         const droog = ac.createGain(); droog.gain.value = .9; glans.connect(droog); droog.connect(comp);
-        // metalen glans: subtiele ringmodulatie (alleen strak/computer)
-        if (P.mod > 0) {
+        if (P.mod > 0) {   // metalen glans: subtiele ringmodulatie
             const ring = ac.createGain(); ring.gain.value = 0; const draag = ac.createOscillator(); draag.frequency.value = 52; draag.connect(ring.gain); draag.start();
             const nat = ac.createGain(); nat.gain.value = P.mod; glans.connect(ring); ring.connect(nat); nat.connect(comp);
         }
-        // dubbel randje
-        const vert = ac.createDelay(.05); vert.delayTime.value = .009; const vg = ac.createGain(); vg.gain.value = P.rand;
+        const vert = ac.createDelay(.05); vert.delayTime.value = .009; const vg = ac.createGain(); vg.gain.value = P.rand;   // dubbel randje
         const lfo = ac.createOscillator(), diep = ac.createGain(); lfo.frequency.value = .3; diep.gain.value = .0015; lfo.connect(diep); diep.connect(vert.delayTime); lfo.start();
         glans.connect(vert); vert.connect(vg); vg.connect(comp);
-        // korte controlekamer-galm
-        const len = Math.floor(ac.sampleRate * P.galmLen), imp = ac.createBuffer(2, len, ac.sampleRate);
+        const len = Math.floor(ac.sampleRate * P.galmLen), imp = ac.createBuffer(2, len, ac.sampleRate);   // korte controlekamer-galm
         for (let c = 0; c < 2; c++) { const d = imp.getChannelData(c); for (let n = 0; n < len; n++) d[n] = (Math.random() * 2 - 1) * Math.pow(1 - n / len, 3.5); }
         const galm = ac.createConvolver(); galm.buffer = imp; const gg = ac.createGain(); gg.gain.value = P.galm; glans.connect(galm); galm.connect(gg); gg.connect(comp);
-        keten = ingang;
-        return ac;
+        return ketens[effect] = ingang;
     }
     function toon(soort) {
         try {
@@ -251,17 +256,17 @@
             .replace(/\b\d+\b/g, (m) => m.length > 9 ? m.split('').map((c) => woord(+c)).join(' ') : woord(parseInt(m, 10)));
     }
 
-    async function spreek(tekst) {
+    async function spreek(tekst, opties = {}) {
         toonZin('nova', tekst);
         stopLuisteren();
         zetModus('spreekt', 'Denkt na');
         try {
-            const r = await fetch(SPREEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'audio/mpeg, application/json' }, body: JSON.stringify({ tekst: voorStem(tekst) }) });
+            const r = await fetch(SPREEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'audio/mpeg, application/json' }, body: JSON.stringify(Object.assign({ tekst: voorStem(tekst) }, opties.stem || {})) });
             if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.fout || ('Fout ' + r.status)); }
             const c = audio(); if (c.state === 'suspended') await c.resume();
             const buf = await c.decodeAudioData(await r.arrayBuffer());
             if (bron) try { bron.stop(); } catch (e) {}
-            bron = c.createBufferSource(); bron.buffer = buf; bron.connect(keten);
+            bron = c.createBufferSource(); bron.buffer = buf; bron.connect(opties.effect ? maakKeten(opties.effect) : keten);
             const data = new Uint8Array(analyser.frequencyBinCount);
             const meet = () => { if (modus !== 'spreekt') { niveau = 0; return; } analyser.getByteTimeDomainData(data); let s = 0; for (const x of data) s += Math.abs(x - 128); niveau = s / data.length / 40; requestAnimationFrame(meet); };
             zetModus('spreekt'); requestAnimationFrame(meet);
@@ -508,6 +513,7 @@
     }
     $('novaTaal').addEventListener('click', () => { zetTaal(TAAL === 'nl' ? 'en' : 'nl'); if (!INGEBED) spreek(t('Ik spreek nu Nederlands.', 'I will speak English now.')); });
     zetTaal(TAAL);
+    window.novaTest = (tekst, stem, effect) => { audio(); return spreek(tekst, { stem, effect }); };
     if ($('novaSys')) setInterval(() => { $('novaSys').textContent = 'CORE · online · ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }, 20000);
     $('novaPraat').addEventListener('click', () => {
         audio(); zorgScherm();

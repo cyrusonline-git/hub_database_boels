@@ -25,23 +25,46 @@ class ElevenLabs
     }
 
     /** Pad (relatief in de local disk) naar een mp3 met deze tekst. Gooit een RuntimeException met een leesbare melding. */
-    public function spreek(string $tekst): string
+    public const MODELLEN = ['eleven_v4' => 'Eleven v4 (nieuwste, zoals in ElevenLabs)', 'eleven_v3' => 'Eleven v3 (expressief)', 'eleven_multilingual_v2' => 'Multilingual v2 (stabiel)', 'eleven_flash_v2_5' => 'Flash v2.5 (snel, ½ credit)'];
+
+    /** Standaard stemafstelling uit de instellingen, eventueel overschreven (beheerder test in het afstemscherm). */
+    public static function afstelling(array $over = []): array
     {
+        $g = fn ($k, $std) => (float) (CoreInstelling::waarde($k) ?? $std);
+        $a = ['model' => self::model(), 'stability' => $g('nova_stability', 0.78), 'similarity' => $g('nova_similarity', 0.9), 'style' => $g('nova_style', 0.0), 'speed' => $g('nova_speed', 1.0)];
+        foreach (['stability', 'similarity', 'style'] as $k) {
+            if (isset($over[$k]) && is_numeric($over[$k])) {
+                $a[$k] = max(0, min(1, (float) $over[$k]));
+            }
+        }
+        if (isset($over['speed']) && is_numeric($over['speed'])) {
+            $a['speed'] = max(0.7, min(1.2, (float) $over['speed']));
+        }
+        if (! empty($over['model']) && isset(self::MODELLEN[$over['model']])) {
+            $a['model'] = $over['model'];
+        }
+
+        return $a;
+    }
+
+    public function spreek(string $tekst, array $over = []): string
+    {
+        $af = self::afstelling($over);
         $tekst = trim(preg_replace('/\s+/', ' ', $tekst));
         $sleutel = CoreInstelling::geheim('elevenlabs_sleutel');
         $stem = CoreInstelling::waarde('elevenlabs_stem');
         if (! $sleutel || ! $stem) {
             throw new \RuntimeException('De stemassistent is nog niet ingesteld (sleutel of stem ontbreekt).');
         }
-        $pad = 'stem/'.md5($stem.'|'.self::model().'|v2|'.$tekst).'.mp3';
+        $pad = 'stem/'.md5($stem.'|'.json_encode($af).'|v3|'.$tekst).'.mp3';
         if (Storage::disk('local')->exists($pad)) {
             return $pad;
         }
         $r = Http::timeout(30)->withHeaders(['xi-api-key' => $sleutel, 'Accept' => 'audio/mpeg'])
             ->post('https://api.elevenlabs.io/v1/text-to-speech/'.rawurlencode($stem).'?output_format=mp3_44100_128', [
                 'text' => $tekst,
-                'model_id' => self::model(),
-                'voice_settings' => ['stability' => 0.78, 'similarity_boost' => 0.9, 'style' => 0.0, 'use_speaker_boost' => true],   // strak en vlak: minder variatie
+                'model_id' => $af['model'],
+                'voice_settings' => ['stability' => $af['stability'], 'similarity_boost' => $af['similarity'], 'style' => $af['style'], 'speed' => $af['speed'], 'use_speaker_boost' => true],
             ]);
         if (! $r->successful()) {
             $detail = $r->json('detail.message') ?? $r->json('detail.status') ?? $r->status();

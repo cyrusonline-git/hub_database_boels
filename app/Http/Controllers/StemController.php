@@ -24,9 +24,9 @@ class StemController extends Controller
     public function spreek(Request $request, ElevenLabs $el)
     {
         abort_unless(self::magNova($request->user()), 403);
-        $tekst = (string) $request->validate(['tekst' => 'required|string|max:400'])['tekst'];
+        $d = $request->validate(['tekst' => 'required|string|max:400', 'model' => 'nullable|string|max:40', 'stability' => 'nullable|numeric', 'similarity' => 'nullable|numeric', 'style' => 'nullable|numeric', 'speed' => 'nullable|numeric']);
         try {
-            $pad = $el->spreek($tekst);
+            $pad = $el->spreek((string) $d['tekst'], array_filter(\Illuminate\Support\Arr::except($d, ['tekst']), fn ($v) => $v !== null));
         } catch (\RuntimeException $e) {
             return response()->json(['fout' => $e->getMessage()], 422);
         }
@@ -126,6 +126,8 @@ class StemController extends Controller
             'naam' => CoreInstelling::waarde('nova_naam', 'Nova'),
             'effect' => CoreInstelling::waarde('nova_effect', 'strak'),
             'model' => CoreInstelling::waarde('elevenlabs_model', 'eleven_multilingual_v2'),
+            'af' => ElevenLabs::afstelling(),
+            'modellen' => ElevenLabs::MODELLEN,
             'tegoed' => $el->tegoed(),
         ]);
     }
@@ -133,7 +135,7 @@ class StemController extends Controller
     public function opslaan(Request $request)
     {
         abort_unless(self::magNova($request->user()), 403);
-        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:eleven_multilingual_v2,eleven_flash_v2_5']);
+        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:'.implode(',', array_keys(ElevenLabs::MODELLEN)), 'stability' => 'nullable|numeric|between:0,1', 'similarity' => 'nullable|numeric|between:0,1', 'style' => 'nullable|numeric|between:0,1', 'speed' => 'nullable|numeric|between:0.7,1.2']);
         if (! empty($d['sleutel_wissen'])) {
             CoreInstelling::zetGeheim('elevenlabs_sleutel', null);
         } elseif (! empty($d['sleutel'])) {
@@ -143,6 +145,11 @@ class StemController extends Controller
         CoreInstelling::zet('nova_naam', trim((string) ($d['naam'] ?? '')) ?: 'Nova');
         CoreInstelling::zet('nova_effect', $d['effect'] ?? 'strak');
         CoreInstelling::zet('elevenlabs_model', $d['model'] ?? 'eleven_multilingual_v2');
+        foreach (['stability', 'similarity', 'style', 'speed'] as $k) {
+            if (isset($d[$k])) {
+                CoreInstelling::zet('nova_'.$k, (string) $d[$k]);
+            }
+        }
 
         return redirect()->route('admin.stem')->with('status', 'Stemassistent opgeslagen.');
     }
