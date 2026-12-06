@@ -209,12 +209,45 @@
         } catch (e) {}
     }
     let bron = null;
+    // Getallen uitschrijven voor de stem (het meertalige model leest cijfers soms in de verkeerde taal) — Wim 06-12-2026
+    function getalNL(n) {
+        const een = ['nul', 'een', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf', 'twaalf', 'dertien', 'veertien', 'vijftien', 'zestien', 'zeventien', 'achttien', 'negentien'];
+        const tien = ['', '', 'twintig', 'dertig', 'veertig', 'vijftig', 'zestig', 'zeventig', 'tachtig', 'negentig'];
+        const onder100 = (x) => x < 20 ? een[x] : (x % 10 ? een[x % 10] + (/[e]$/.test(een[x % 10]) ? 'ën' : 'en') + tien[Math.floor(x / 10)] : tien[x / 10]);
+        const onder1000 = (x) => { const h = Math.floor(x / 100), r = x % 100; return (h ? (h > 1 ? een[h] : '') + 'honderd' : '') + (r ? onder100(r) : (h ? '' : 'nul')); };
+        if (n === 0) return 'nul';
+        if (n >= 1e9) return String(n);
+        const mil = Math.floor(n / 1e6), dz = Math.floor((n % 1e6) / 1000), rest = n % 1000, delen = [];
+        if (mil) delen.push((mil > 1 ? onder1000(mil) + ' ' : 'één ') + 'miljoen');
+        if (dz) delen.push((dz > 1 ? onder1000(dz) : '') + 'duizend');
+        if (rest) delen.push(onder1000(rest));
+        const uit = delen.join(' ');
+        return uit === 'een' ? 'één' : uit;
+    }
+    function getalEN(n) {
+        const een = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+        const tien = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+        const onder100 = (x) => x < 20 ? een[x] : tien[Math.floor(x / 10)] + (x % 10 ? '-' + een[x % 10] : '');
+        const onder1000 = (x) => { const h = Math.floor(x / 100), r = x % 100; return [h ? een[h] + ' hundred' : '', r ? (h ? 'and ' : '') + onder100(r) : ''].filter(Boolean).join(' ') || 'zero'; };
+        if (n >= 1e9) return String(n);
+        const mil = Math.floor(n / 1e6), dz = Math.floor((n % 1e6) / 1000), rest = n % 1000, delen = [];
+        if (mil) delen.push(onder1000(mil) + ' million'); if (dz) delen.push(onder1000(dz) + ' thousand'); if (rest || !delen.length) delen.push(onder1000(rest));
+        return delen.join(' ');
+    }
+    function voorStem(tekst) {
+        const woord = (n) => (TAAL === 'en' ? getalEN : getalNL)(n);
+        return tekst
+            .replace(/\b(\d{1,2}):(\d{2})\b/g, (m, u, mi) => TAAL === 'en' ? woord(+u) + (+mi ? ' ' + woord(+mi) : " o'clock") : woord(+u) + ' uur' + (+mi ? ' ' + woord(+mi) : ''))
+            .replace(/\b\d{1,3}(\.\d{3})+\b/g, (m) => m.replace(/\./g, ''))   // 21.534 → 21534
+            .replace(/\b\d+\b/g, (m) => m.length > 9 ? m.split('').map((c) => woord(+c)).join(' ') : woord(parseInt(m, 10)));
+    }
+
     async function spreek(tekst) {
         toonZin('nova', tekst);
         stopLuisteren();
         zetModus('spreekt', 'Denkt na');
         try {
-            const r = await fetch(SPREEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'audio/mpeg, application/json' }, body: JSON.stringify({ tekst }) });
+            const r = await fetch(SPREEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'audio/mpeg, application/json' }, body: JSON.stringify({ tekst: voorStem(tekst) }) });
             if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.fout || ('Fout ' + r.status)); }
             const c = audio(); if (c.state === 'suspended') await c.resume();
             const buf = await c.decodeAudioData(await r.arrayBuffer());
