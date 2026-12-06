@@ -20,6 +20,33 @@ $app = require_once $root . '/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 
+if (isset($_GET['schema'])) {
+    $pad = dirname($root, 2) . '/boels.sorai.nl/public_html/data/boels_inhuur.sqlite';
+    if (! is_file($pad)) $pad = dirname($root, 3) . '/boels.sorai.nl/public_html/data/boels_inhuur.sqlite';
+    echo "pad: " . (is_file($pad) ? 'gevonden ' . filesize($pad) . ' bytes' : 'NIET gevonden') . "\n";
+    echo "root: $root\n";
+    $pdo = new PDO('sqlite:' . $pad, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec('PRAGMA query_only = ON');
+    foreach ($pdo->query("SELECT name, sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL ORDER BY type DESC, name") as $r) {
+        $n = '';
+        if (strpos($r['sql'], 'CREATE TABLE') === 0) $n = ' -- ' . $pdo->query('SELECT count(*) FROM "' . $r['name'] . '"')->fetchColumn() . ' rijen';
+        echo $r['sql'] . ";" . $n . "\n";
+    }
+    echo "\n-- statussen\n";
+    foreach ($pdo->query("SELECT status, count(*) n FROM rentals GROUP BY status") as $r) echo "{$r['n']}x {$r['status']}\n";
+    echo "\n-- settings-sleutels\n";
+    foreach ($pdo->query("SELECT key FROM settings") as $r) echo $r['key'] . "\n";
+    echo "\n-- mail_templates\n";
+    foreach ($pdo->query("SELECT * FROM mail_templates") as $r) { echo json_encode($r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n"; }
+    $base = dirname($pad, 2);
+    echo "\n-- uploads onder $base\n";
+    foreach (['uploads', 'uploads/supplier_documents', 'uploads/return_photos', 'data'] as $d) {
+        $f = glob($base . '/' . $d . '/*') ?: [];
+        echo "$d: " . count($f) . " items, " . round(array_sum(array_map(fn ($x) => is_file($x) ? filesize($x) : 0, $f)) / 1048576, 1) . " MB; " . implode(', ', array_map('basename', array_slice($f, 0, 6))) . "\n";
+    }
+    exit;
+}
+
 $isInhuur = function ($q, $col = 'item_description') {
     $q->where(function ($w) use ($col) {
         $w->where($col, 'like', 'Inhuur%')->orWhere($col, 'like', 'Diverse huur%')->orWhere($col, 'like', 'Several rental%');
