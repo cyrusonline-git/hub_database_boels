@@ -107,7 +107,8 @@ class VlootData
             return $this->subgroepen($depot, $woorden[0], null, $limiet);   // subgroepnummer
         }
         $alt = fn (string $x) => array_merge([$x], self::VERWANT[$x] ?? []);
-        $alleTermen = collect($woorden)->flatMap($alt)->unique()->values();
+        $tekst = collect($woorden)->reject(fn ($x) => ctype_digit($x));
+        $alleTermen = ($tekst->isNotEmpty() ? $tekst : collect($woorden))->flatMap($alt)->unique()->values();
         $kandidaten = FleetItem::where('upload_id', $vl->id)->when($depot, fn ($b) => $b->where('depot', $depot))
             ->where(fn ($w) => $alleTermen->each(fn ($x) => $w->orWhere('item_description', 'like', '%'.$x.'%')))
             ->selectRaw('group_code, MAX(item_description) AS oms')->groupBy('group_code')->get();
@@ -115,16 +116,25 @@ class VlootData
         foreach ($kandidaten as $k) {
             $oms = mb_strtolower(str_replace(['-', '/'], ' ', (string) $k->oms));
             $p = 0;
+            $tekstGeraakt = false;
+            preg_match_all('/\d+(?:[.,]\d+)?/', $oms, $m);
+            $getallen = array_map(fn ($g) => (float) str_replace(',', '.', $g), $m[0]);
             foreach ($woorden as $x) {
                 if (ctype_digit($x)) {
-                    $p += preg_match('/(?<!\d)'.$x.'(?!\d)/', $oms) ? 3 : -3;   // exact getal; ander getal (500 i.p.v. 1000) telt tegen
+                    // getal: exact 3 punten, binnen 10% (995L ≈ 1000 liter) 2 punten, ander getal telt tegen
+                    $v = (float) $x;
+                    $best = collect($getallen)->map(fn ($g) => $v > 0 ? abs($g - $v) / $v : 1)->min() ?? 1;
+                    $p += $best == 0.0 ? 3 : ($best <= 0.1 ? 2 : -2);
                 } elseif (str_contains($oms, $x)) {
                     $p += 2;
+                    $tekstGeraakt = true;
                 } elseif (collect(self::VERWANT[$x] ?? [])->contains(fn ($v) => str_contains($oms, $v))) {
                     $p += 1;   // verwant woord (brandstoftank ↔ dieseltank)
+                    $tekstGeraakt = true;
                 }
             }
-            if ($p > 0) {
+            $heeftTekst = collect($woorden)->contains(fn ($x) => ! ctype_digit($x));
+            if ($p > 0 && (! $heeftTekst || $tekstGeraakt)) {
                 $score[(string) $k->group_code] = $p;
             }
         }
