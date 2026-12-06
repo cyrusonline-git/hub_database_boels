@@ -43,8 +43,8 @@
     .nova-hud::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
         background-image: linear-gradient(rgba(255,140,60,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,140,60,.07) 1px, transparent 1px); background-size: 22px 22px;
         -webkit-mask-image: radial-gradient(ellipse at 15% 50%, #000 0%, transparent 75%); mask-image: radial-gradient(ellipse at 15% 50%, #000 0%, transparent 75%); }
-    .nova-hud::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,140,60,.7), transparent); animation: nova-scan 6s linear infinite; pointer-events: none; }
-    @keyframes nova-scan { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(170px); opacity: 0; } }
+    .nova-hud::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, rgba(255,140,60,.9), transparent); box-shadow: 0 0 12px rgba(255,140,60,.55); animation: nova-scan 5s linear infinite; pointer-events: none; }
+    @keyframes nova-scan { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateY(150px); opacity: 0; } }
     .nova-hud .nova-bol { flex: none; width: 150px; height: 150px; position: relative; z-index: 1; }
     .nova-hud-rechts { position: relative; z-index: 1; flex: 1; min-width: 0; display: grid; gap: 8px; }
     .nova-hud .nova-kop { padding: 0; gap: 10px; justify-content: flex-start; }
@@ -56,6 +56,13 @@
     .nova-hud .nova-bediening button { flex: 0 0 auto; padding: 8px 16px; }
     .nova-hud .nova-typ { padding: 0; } .nova-hud .nova-typ input { background: rgba(23,28,36,.8); }
     .nova-hud .nova-voet { padding: 0; }
+    .nova-hud .nova-schakel { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 0; cursor: pointer; flex: none; margin-left: 4px;
+        background: radial-gradient(circle at 35% 30%, #c9d1db, #64707e 60%, #3a424d); box-shadow: 0 0 0 3px rgba(100,112,126,.18); transition: box-shadow .3s ease, background .3s ease; }
+    .nova-hud .nova-schakel:hover { box-shadow: 0 0 0 5px rgba(255,140,60,.18); }
+    .nova-hud .nova-schakel.aan { background: radial-gradient(circle at 35% 30%, #fff, #ffb27a 25%, #ff6a13 65%, #b34000); animation: nova-schakel 1.8s ease-in-out infinite; }
+    .nova-hud .nova-schakel:focus-visible { outline: 2px solid #5ac8fa; outline-offset: 3px; }
+    @keyframes nova-schakel { 0%, 100% { box-shadow: 0 0 0 3px rgba(255,106,19,.25), 0 0 10px rgba(255,106,19,.5); } 50% { box-shadow: 0 0 0 6px rgba(255,106,19,.12), 0 0 18px rgba(255,106,19,.8); } }
+    .nova-hud .nova-taal { margin-left: auto; }
     .nova-hud .status { display: none; }   /* luisteren/spreken zie je alleen aan de bol */
     .nova-hud .nova-tekst:has(#novaZin:empty) { display: none; }
     @media (max-width: 640px) { .nova-hud { flex-direction: column; align-items: stretch; } .nova-hud .nova-bol { width: 100%; height: 150px; } }
@@ -73,16 +80,12 @@
             <span class="status"><span class="stip" id="novaStip"></span><span id="novaStatus">Klaar</span></span>
             <span class="sys" id="novaSys">CORE · online · {{ now()->format('H:i') }}</span>
             <button type="button" id="novaTaal" class="nova-taal" title="Taal wisselen / switch language">NL</button>
+            <button type="button" id="novaGesprek" class="nova-schakel" title="Gesprek aan/uit — begin je zin met '{{ $novaNaam }}'" aria-label="Gesprek aan" aria-pressed="false"></button>
         </div>
         @php($uur = (int) now()->format('G'))
         <p class="nova-groet">{{ $uur < 12 ? 'Goedemorgen' : ($uur < 18 ? 'Goedemiddag' : 'Goedenavond') }}, {{ explode(' ', auth()->user()->name)[0] }}.</p>
         <div class="nova-tekst" id="novaTekst" aria-live="polite"><span class="wie">{{ $novaNaam }}</span><span id="novaZin"></span></div>
-        <div class="nova-bediening">
-            <button type="button" id="novaPraat" title="Klik, spreek één opdracht in"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Praat</button>
-            <button type="button" id="novaGesprek" title="Blijft luisteren; begin je zin met '{{ $novaNaam }}'">Gesprek aan</button>
-            <div class="nova-typ" style="flex:1;min-width:12rem"><input type="text" id="novaInvoer" placeholder="Of typ: hoeveel orders vandaag?" aria-label="Opdracht typen" style="width:100%"></div>
-        </div>
-        <div class="nova-voet" id="novaVoet">{{ \Illuminate\Support\Str::ucfirst(now()->locale('nl')->translatedFormat('l j F')) }} · schermen openen in een tweede venster.</div>
+        <div class="nova-voet" id="novaVoet">{{ \Illuminate\Support\Str::ucfirst(now()->locale('nl')->translatedFormat('l j F')) }}</div>
     </div>
 </section>
 @else
@@ -283,7 +286,7 @@
     // ---------- Luisteren (Chrome spraakherkenning) ----------
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     let herk = null, luistertNu = false, eenmalig = false;
-    if (!SR) { $('novaPraat').disabled = true; $('novaGesprek').disabled = true; $('novaVoet').textContent = 'Praten werkt in Chrome of Edge. Je kunt hieronder ook typen.'; }
+    if (!SR) { if ($('novaPraat')) $('novaPraat').disabled = true; $('novaGesprek').disabled = true; $('novaVoet').textContent = 'Praten werkt in Chrome of Edge. Je kunt hieronder ook typen.'; }
     function maakHerkenner() {
         const h = new SR(); h.lang = TAAL === 'en' ? 'en-GB' : 'nl-NL'; h.interimResults = true; h.continuous = true; h.maxAlternatives = 1;
         h.onresult = (ev) => {
@@ -294,7 +297,7 @@
         };
         h.onend = () => { luistertNu = false; if (modus === 'luistert') zetModus('rust'); if (gesprek && modus !== 'spreekt') setTimeout(() => startLuisteren(true), 250); };
         h.onerror = (e) => {
-            if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { gesprek = false; $('novaGesprek').classList.remove('aan'); $('novaGesprek').textContent = 'Gesprek aan'; $('novaVoet').textContent = 'De microfoon is geweigerd. Sta hem toe via het slotje in de adresbalk, of typ je opdracht.'; }
+            if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { gesprek = false; $('novaGesprek').classList.remove('aan'); if (!INGEBED) $('novaGesprek').textContent = 'Gesprek aan'; $('novaVoet').textContent = 'De microfoon is geweigerd. Sta hem toe via het slotje in de adresbalk, of typ je opdracht.'; }
         };
         return h;
     }
@@ -494,7 +497,7 @@
     // ---------- Bediening ----------
     function zetGesprek(aan) {
         gesprek = aan;
-        $('novaGesprek').classList.toggle('aan', aan); $('novaGesprek').textContent = aan ? t('Gesprek uit', 'Conversation off') : t('Gesprek aan', 'Conversation on');
+        $('novaGesprek').classList.toggle('aan', aan); $('novaGesprek').setAttribute('aria-pressed', aan ? 'true' : 'false'); if (!INGEBED) $('novaGesprek').textContent = aan ? t('Gesprek uit', 'Conversation off') : t('Gesprek aan', 'Conversation on');
         knop?.classList.toggle('actief', aan);
         if (aan) { startLuisteren(); } else { stopLuisteren(); zetModus('rust'); }
     }
@@ -506,23 +509,23 @@
     function zetTaal(nieuw) {
         TAAL = nieuw; try { localStorage.setItem('nova_taal', TAAL); } catch (e) {}
         $('novaTaal').textContent = TAAL.toUpperCase();
-        $('novaPraat').lastChild.textContent = t('Praat', 'Talk');
-        if (!gesprek) $('novaGesprek').textContent = t('Gesprek aan', 'Conversation on');
-        $('novaInvoer').placeholder = t('Of typ: hoeveel orders vandaag?', 'Or type: how many orders today?');
+        if ($('novaPraat')) $('novaPraat').lastChild.textContent = t('Praat', 'Talk');
+        if (!gesprek && !INGEBED) $('novaGesprek').textContent = t('Gesprek aan', 'Conversation on');
+        if ($('novaInvoer')) $('novaInvoer').placeholder = t('Of typ: hoeveel orders vandaag?', 'Or type: how many orders today?');
         const lopend = luistertNu; stopLuisteren(); herk = null; if (lopend && gesprek) setTimeout(() => startLuisteren(true), 300);
     }
     $('novaTaal').addEventListener('click', () => { zetTaal(TAAL === 'nl' ? 'en' : 'nl'); if (!INGEBED) spreek(t('Ik spreek nu Nederlands.', 'I will speak English now.')); });
     zetTaal(TAAL);
     window.novaTest = (tekst, stem, effect) => { audio(); return spreek(tekst, { stem, effect }); };
     if ($('novaSys')) setInterval(() => { $('novaSys').textContent = 'CORE · online · ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }, 20000);
-    $('novaPraat').addEventListener('click', () => {
+    $('novaPraat')?.addEventListener('click', () => {
         audio(); zorgScherm();
         if (modus === 'luistert' && !gesprek) { stopLuisteren(); zetModus('rust'); return; }
         if (bron) try { bron.stop(); } catch (e) {}
         eenmalig = true; startLuisteren();
     });
     $('novaGesprek').addEventListener('click', () => { audio(); if (!gesprek) zorgScherm(); zetGesprek(!gesprek); if (gesprek && !INGEBED) spreek(t(`${NAAM} luistert. Begin je zin met ${NAAM}.`, `${NAAM} is listening. Start your sentence with ${NAAM}.`)); });
-    $('novaInvoer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { audio(); const z = e.target.value.trim().replace(new RegExp('^' + NAAM + '[,.!]?\\s*', 'i'), ''); e.target.value = ''; toonZin('jij', z); voerUit(z); } });
+    $('novaInvoer')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) { audio(); const z = e.target.value.trim().replace(new RegExp('^' + NAAM + '[,.!]?\\s*', 'i'), ''); e.target.value = ''; toonZin('jij', z); voerUit(z); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !paneel.hidden) { if (bron) try { bron.stop(); } catch (x) {} if (gesprek) zetGesprek(false); } });
 })();
 </script>
