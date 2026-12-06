@@ -20,6 +20,10 @@ $app = require_once $root . '/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 
+if (isset($_GET['orgdepots'])) {
+    foreach (DB::table('org_depots')->leftJoin('org_areas', 'org_areas.id', '=', 'org_depots.area_id')->orderBy('org_depots.number')->get(['org_depots.id', 'org_depots.name', 'org_depots.number', 'org_areas.name as area']) as $d) echo "  #{$d->id} | {$d->number} | {$d->name} | {$d->area}\n";
+    exit;
+}
 if (isset($_GET['depots'])) {
     echo "== laatste uploads per soort: regels / overgeslagen\n";
     foreach (DB::table('sap_uploads')->orderByDesc('id')->limit(12)->get(['id', 'soort', 'bestandsnaam', 'regels', 'overgeslagen', 'created_at']) as $u) echo "  #{$u->id} {$u->soort} | {$u->regels} regels | {$u->overgeslagen} overgeslagen | {$u->bestandsnaam} | {$u->created_at}\n";
