@@ -26,7 +26,7 @@ class User extends Authenticatable
         'status', 'activation_token', 'activation_token_expires_at', 'activation_mail_sent_at',
     ];
 
-    protected $hidden = ['password', 'remember_token', 'activation_token'];
+    protected $hidden = ['password', 'remember_token', 'activation_token', 'two_factor_secret', 'two_factor_recovery_codes'];
 
     protected function casts(): array
     {
@@ -37,6 +37,9 @@ class User extends Authenticatable
             'activation_mail_sent_at' => 'datetime',
             'password' => 'hashed',
             'is_super_admin' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
             'active' => 'boolean',
             'allowed_areas' => 'array',
             'allowed_depots' => 'array',
@@ -123,5 +126,17 @@ class User extends Authenticatable
             return false;
         }
         return count(array_intersect($appRestriction, $userAllowed)) > 0;
+    }
+
+    /** Tweestapsverificatie aan (bevestigd)? */
+    public function heeftTweeStaps(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && ! empty($this->two_factor_secret);
+    }
+
+    /** Beheerder van CORE (voor de oproep om tweestaps aan te zetten). */
+    public function isCoreBeheerder(): bool
+    {
+        return (bool) $this->is_super_admin || $this->hasRole(['super-admin', 'administrator']);
     }
 }

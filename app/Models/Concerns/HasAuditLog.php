@@ -24,7 +24,7 @@ trait HasAuditLog
         $verborgen = array_merge(method_exists($this, 'getHidden') ? $this->getHidden() : [], ['password', 'remember_token', 'activation_token']);
         $old = $old !== null ? array_diff_key($old, array_flip($verborgen)) : null;
         $new = $new !== null ? array_diff_key($new, array_flip($verborgen)) : null;
-        if ($event === 'updated' && $new !== null && array_diff(array_keys($new), ['last_login_at', 'updated_at']) === []) {
+        if ($event === 'updated' && $new !== null && array_diff(array_keys($new), ['last_login_at', 'updated_at', 'two_factor_last_step', 'two_factor_recovery_codes']) === []) {
             return;
         }
         AuditLog::create([

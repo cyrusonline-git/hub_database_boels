@@ -18,8 +18,15 @@ $q = trim((string) ($_GET['q'] ?? ''));
 if ($q === '') exit("Geef ?q=<naam of e-mail>\n");
 $users = \App\Models\User::with(['employee', 'roles'])->where(fn ($w) => $w->where('name', 'like', "%$q%")->orWhere('email', 'like', "%$q%"))->limit(10)->get();
 if ($users->isEmpty()) echo "Geen gebruikersaccount gevonden voor '$q'.\n";
+// Noodgeval (Wim 07-12-2026): tweestapsverificatie uitzetten als telefoon én herstelcodes kwijt zijn.
+// Alleen bij precies één gevonden account én ?tweestaps_uit=1 (deze pagina vereist al de deploysleutel).
+if (($_GET['tweestaps_uit'] ?? '') === '1') {
+    if ($users->count() !== 1) exit("Niet uitgezet: zoek zo dat er precies één account gevonden wordt.\n");
+    $users->first()->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null, 'two_factor_recovery_codes' => null, 'two_factor_last_step' => null])->save();
+    echo "Tweestapsverificatie van {$users->first()->email} staat UIT.\n\n";
+}
 foreach ($users as $u) {
-    echo "ACCOUNT #{$u->id} {$u->name} <{$u->email}> status={$u->status} super_admin=" . ($u->is_super_admin ? 'ja' : 'nee') . "\n";
+    echo "ACCOUNT #{$u->id} {$u->name} <{$u->email}> status={$u->status} super_admin=" . ($u->is_super_admin ? 'ja' : 'nee') . " tweestaps=" . ($u->heeftTweeStaps() ? 'aan' : 'uit') . "\n";
     echo "  account allowed_depots: " . json_encode($u->allowed_depots) . "\n";
     echo "  account allowed_areas:  " . json_encode($u->allowed_areas) . "\n";
     echo "  medewerkerkaart:        " . ($u->employee ? "#{$u->employee->id} depot='{$u->employee->depot}' area='{$u->employee->area}'" : 'geen') . "\n";

@@ -12,6 +12,13 @@
                 <i class="bi bi-envelope-paper"></i> Stuur inlog-mail
             </button>
         </form>
+        @if($user->heeftTweeStaps() && auth()->user()->is_super_admin && auth()->id() !== $user->id)
+            <form action="{{ route('admin.users.tweestaps-uit', $user) }}" method="POST"
+                  onsubmit="return confirm('Tweestapsverificatie van {{ $user->name }} uitzetten? (bv. telefoon kwijt) De medewerker logt daarna weer alleen met wachtwoord in en zet het zelf opnieuw aan.');">
+                @csrf
+                <button class="btn btn-outline-danger"><i class="bi bi-shield-x"></i> Tweestaps uitzetten</button>
+            </form>
+        @endif
     @endif
 </div>
 

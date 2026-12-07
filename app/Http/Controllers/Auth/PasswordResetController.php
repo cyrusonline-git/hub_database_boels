@@ -102,9 +102,7 @@ class PasswordResetController extends Controller
 
         DB::table('password_reset_tokens')->where('email', $email)->delete();
 
-        Auth::login($user);
-        $request->session()->regenerate();
-
-        return redirect('/launcher')->with('status', 'Je wachtwoord is gewijzigd. Welkom terug!');
+        // Via dezelfde weg als inloggen: met tweestapsverificatie eerst de code (een reset mag die stap niet overslaan)
+        return \App\Support\Inloggen::voltooi($request, $user, false, '/launcher', 'Je wachtwoord is gewijzigd. Welkom terug!');
     }
 }

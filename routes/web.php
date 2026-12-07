@@ -36,6 +36,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/wachtwoord-vergeten', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/wachtwoord-reset/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
     Route::post('/wachtwoord-reset', [PasswordResetController::class, 'resetPassword'])->middleware('throttle:5,1')->name('password.update');
+    // Tweede stap bij inloggen (code uit de Wachtwoorden-app) — Wim 07-12-2026
+    Route::get('/login/code', [\App\Http\Controllers\Auth\TweeStapsLoginController::class, 'toon'])->name('login.code');
+    Route::post('/login/code', [\App\Http\Controllers\Auth\TweeStapsLoginController::class, 'controleer'])->middleware('throttle:tweestaps');
 });
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 // GET-variant voor de "Volledig uitloggen bij Boels CORE"-knop in
@@ -97,6 +100,12 @@ Route::middleware('auth')->group(function () {
     // Eigen wachtwoord wijzigen (alle ingelogde medewerkers)
     Route::get('/wachtwoord-wijzigen', [\App\Http\Controllers\Auth\ChangePasswordController::class, 'show'])->name('password.change');
     Route::post('/wachtwoord-wijzigen', [\App\Http\Controllers\Auth\ChangePasswordController::class, 'update'])->middleware('throttle:10,1')->name('password.change.update');
+    // Tweestapsverificatie instellen
+    Route::get('/account/tweestaps', [\App\Http\Controllers\Auth\TweeStapsController::class, 'toon'])->name('tweestaps');
+    Route::post('/account/tweestaps/start', [\App\Http\Controllers\Auth\TweeStapsController::class, 'start'])->name('tweestaps.start');
+    Route::post('/account/tweestaps/bevestig', [\App\Http\Controllers\Auth\TweeStapsController::class, 'bevestig'])->middleware('throttle:10,1')->name('tweestaps.bevestig');
+    Route::post('/account/tweestaps/herstelcodes', [\App\Http\Controllers\Auth\TweeStapsController::class, 'herstelcodes'])->middleware('throttle:10,1')->name('tweestaps.herstelcodes');
+    Route::post('/account/tweestaps/uit', [\App\Http\Controllers\Auth\TweeStapsController::class, 'uit'])->middleware('throttle:10,1')->name('tweestaps.uit');
 
     // Interne chat (alle ingelogde Boels-medewerkers)
     Route::get('/chat/unread', [ChatController::class, 'unread'])->name('chat.unread');
@@ -120,6 +129,13 @@ Route::middleware('auth')->group(function () {
 
         Route::post('users/mail-wachtenden', [UserController::class, 'mailPending'])->name('users.mail-pending');
         Route::post('users/{user}/inlogmail', [UserController::class, 'sendLoginMail'])->name('users.send-login-mail');
+        // Telefoon kwijt: super-admin zet tweestapsverificatie van een gebruiker uit (die zet hem daarna opnieuw aan)
+        Route::post('users/{user}/tweestaps-uit', function (\App\Models\User $user) {
+            abort_unless(auth()->user()->is_super_admin && auth()->id() !== $user->id, 403, 'Alleen een (andere) super-admin kan dit.');
+            $user->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null, 'two_factor_recovery_codes' => null, 'two_factor_last_step' => null])->save();
+
+            return back()->with('status', 'Tweestapsverificatie van '.$user->name.' staat uit.');
+        })->name('users.tweestaps-uit');
         Route::resource('users', UserController::class)->except(['show']);
         Route::resource('roles', RoleController::class)->except(['show']);
         Route::resource('permissions', PermissionController::class)->except(['show']);

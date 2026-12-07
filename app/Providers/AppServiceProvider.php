@@ -23,6 +23,10 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
 
+        // Tweede inlogstap: max 6 pogingen per minuut per persoon (niet per IP: collega's delen het kantoor-IP)
+        \Illuminate\Support\Facades\RateLimiter::for('tweestaps', fn (\Illuminate\Http\Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(6)
+            ->by('tweestaps:'.(($r->hasSession() ? ($r->session()->get(\App\Support\Inloggen::SESSIE)['id'] ?? null) : null) ?: $r->ip())));
+
         View::share('boelsBrand', config('boels.brand'));
 
         // Inloggen, uitloggen en mislukte pogingen vastleggen in de audit-log (met IP)

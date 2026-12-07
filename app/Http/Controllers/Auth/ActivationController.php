@@ -34,10 +34,7 @@ class ActivationController extends Controller
             'last_login_at' => now(),
         ])->save();
 
-        Auth::login($user, remember: true);
-        $request->session()->regenerate();
-
-        return redirect('/launcher')->with('status', 'Welkom! Je account is geactiveerd.');
+        return \App\Support\Inloggen::voltooi($request, $user, true, '/launcher', 'Welkom! Je account is geactiveerd.');
     }
 
     private function findUserByToken(string $token): User

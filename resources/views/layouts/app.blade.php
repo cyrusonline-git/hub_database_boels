@@ -106,6 +106,7 @@
                         <li><span class="dropdown-item-text small text-muted">{{ auth()->user()->email }}</span></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="{{ route('password.change') }}"><i class="bi bi-key"></i> Wachtwoord wijzigen</a></li>
+                        <li><a class="dropdown-item" href="{{ route('tweestaps') }}"><i class="bi bi-shield-lock"></i> Tweestapsverificatie</a></li>
                         <li>
                             <form method="POST" action="{{ url('/logout') }}">@csrf
                                 <button class="dropdown-item" type="submit"><i class="bi bi-box-arrow-right"></i> Uitloggen</button>
@@ -130,6 +131,15 @@
             </div>
         @endif
 
+        @auth
+            @if(! request()->routeIs('tweestaps') && ! auth()->user()->heeftTweeStaps() && auth()->user()->isCoreBeheerder())
+                <div class="alert alert-warning d-flex align-items-center gap-2 py-2">
+                    <i class="bi bi-shield-exclamation"></i>
+                    <span>Je bent beheerder van CORE. Zet <strong>tweestapsverificatie</strong> aan, zodat niemand met alleen je wachtwoord kan inloggen.</span>
+                    <a href="{{ route('tweestaps') }}" class="btn btn-sm btn-warning ms-auto">Instellen</a>
+                </div>
+            @endif
+        @endauth
         @yield('content')
     </div>
 </main>
