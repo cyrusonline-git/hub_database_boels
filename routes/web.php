@@ -119,6 +119,7 @@ Route::middleware('auth')->group(function () {
         // Stemassistent Nova: sleutel + stem (Wim 06-12-2026)
         Route::get('stemassistent', [\App\Http\Controllers\StemController::class, 'beheer'])->name('stem');
         Route::post('stemassistent', [\App\Http\Controllers\StemController::class, 'opslaan'])->name('stem.opslaan');
+        Route::post('stemassistent/vaste-zinnen', [\App\Http\Controllers\StemController::class, 'vasteZinnen'])->name('stem.vaste-zinnen');
         // Startpagina per dashboardrol (Wim 04-12-2026)
         Route::get('applications/{application}/startpagina', [\App\Http\Controllers\Admin\StartpaginaController::class, 'edit'])->name('applications.startpagina');
         Route::post('applications/{application}/startpagina', [\App\Http\Controllers\Admin\StartpaginaController::class, 'update'])->name('applications.startpagina.update');

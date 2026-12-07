@@ -135,45 +135,95 @@ class StemController extends Controller
         $u = (int) now()->format('G');
         $groet = $u < 12 ? 'Goedemorgen' : ($u < 18 ? 'Goedemiddag' : 'Goedenavond');
         $mv = fn (int $n, string $een, string $veel) => $n === 1 ? $een : $veel;
-        $zinnen = [$groet.', '.explode(' ', (string) $user->name)[0].'.'];
+        // Dagstart in stukken (Wim 07-12-2026): vaste tekst + losse getallen, zodat elk stuk één keer credits kost
+        // (zie VasteZinnen). Een getal (int) wordt op het scherm als cijfer getoond en als woord uitgesproken.
+        $stukken = [$groet.', '.explode(' ', (string) $user->name)[0].'.'];
         $v = (int) ($f['vandaag'] ?? 0);
-        $zinnen[] = $v
-            ? "Er staan vandaag {$v} ".$mv($v, 'order', 'orders').' om uit te leveren, waarvan '.(int) ($f['vandaag_volledig'] ?? 0).' volledig gepickt door de expeditie.'
-            : 'Er staan vandaag geen orders om uit te leveren.';
+        if ($v) {
+            array_push($stukken, $mv($v, 'Er staat vandaag', 'Er staan vandaag'), $v, $mv($v, 'order om uit te leveren, waarvan', 'orders om uit te leveren, waarvan'),
+                (int) ($f['vandaag_volledig'] ?? 0), 'volledig gepickt door de expeditie.');
+        } else {
+            $stukken[] = 'Er staan vandaag geen orders om uit te leveren.';
+        }
         if ($m = (int) ($f['morgen'] ?? 0)) {
-            $zinnen[] = "Morgen staan er {$m} ".$mv($m, 'order', 'orders').' gepland.';
+            array_push($stukken, $mv($m, 'Morgen staat er', 'Morgen staan er'), $m, $mv($m, 'order gepland.', 'orders gepland.'));
         }
         $wacht = \App\Models\User::where('status', \App\Models\User::STATUS_PENDING)->count();
         if ($wacht) {
-            $zinnen[] = 'Er '.$mv($wacht, 'wacht', 'wachten')." {$wacht} ".$mv($wacht, 'account', 'accounts').' op activatie.';
+            array_push($stukken, $mv($wacht, 'Er wacht', 'Er wachten'), $wacht, $mv($wacht, 'account op activatie.', 'accounts op activatie.'));
         }
-        $belangrijk = [];
+        $belangrijk = [];   // elk item: [getal of null, tekst]
         if ($n = (int) ($f['ophalen_te_laat'] ?? 0)) {
-            $belangrijk[] = "{$n} ".$mv($n, 'ophaling is', 'ophalingen zijn').' te laat';
+            $belangrijk[] = [$n, $mv($n, 'ophaling is te laat', 'ophalingen zijn te laat')];
         }
         if ($n = (int) ($f['referentie_ontbreekt'] ?? 0)) {
-            $belangrijk[] = "{$n} ".$mv($n, 'order heeft', 'orders hebben').' geen klantreferentie';
+            $belangrijk[] = [$n, $mv($n, 'order heeft geen klantreferentie', 'orders hebben geen klantreferentie')];
         }
         if ($n = (int) ($f['niet_op_scanner'] ?? 0)) {
-            $belangrijk[] = "{$n} ".$mv($n, 'order staat', 'orders staan').' niet op de scanner';
+            $belangrijk[] = [$n, $mv($n, 'order staat niet op de scanner', 'orders staan niet op de scanner')];
         }
         if ($n = (int) ($f['factuurrun_zonder_reden'] ?? 0)) {
-            $belangrijk[] = "{$n} ".$mv($n, 'contract', 'contracten').' uit de factuurrun zonder reden';
+            $belangrijk[] = [$n, $mv($n, 'contract uit de factuurrun zonder reden', 'contracten uit de factuurrun zonder reden')];
         }
         try {
             foreach (app(\App\Services\Acties\ActiesService::class)->voorPersoon((string) $user->email, $user->employee_id ?? null) as $s) {
-                $belangrijk[] = mb_strtolower((string) $s['label']).' ('.(int) $s['aantal'].')';
+                $belangrijk[] = [(int) $s['aantal'], mb_strtolower((string) $s['label'])];
             }
         } catch (\Throwable $e) {
             report($e);
         }
         $oud = collect($f['uploads'] ?? [])->where('verouderd', true)->pluck('label')->filter()->values();
         if ($oud->isNotEmpty()) {
-            $belangrijk[] = 'de upload '.$oud->implode(' en ').' is verouderd';
+            $belangrijk[] = [null, 'de upload '.$oud->implode(' en ').' is verouderd'];
         }
-        $zinnen[] = $belangrijk ? 'Let op: '.implode(', ', array_slice($belangrijk, 0, 5)).'.' : 'Verder staat er niets bijzonders open. Een goede dag gewenst.';
+        if ($belangrijk) {
+            $stukken[] = 'Let op:';
+            $belangrijk = array_slice($belangrijk, 0, 5);
+            foreach ($belangrijk as $i => [$getal, $tekst]) {
+                if ($getal !== null) {
+                    $stukken[] = $getal;
+                }
+                $stukken[] = $tekst.($i === count($belangrijk) - 1 ? '.' : ',');
+            }
+        } else {
+            $stukken[] = 'Verder staat er niets bijzonders open. Een goede dag gewenst.';
+        }
 
-        return ['tekst' => implode(' ', $zinnen)];
+        return [
+            'tekst' => implode(' ', array_map('strval', $stukken)),
+            'delen' => array_map(fn ($x) => is_int($x) ? \App\Services\Stem\VasteZinnen::getal($x) : $x, $stukken),
+        ];
+    }
+
+    /** Beheer: vaste zinnen in porties bij ElevenLabs aanmaken (bestaande worden overgeslagen en kosten niets). */
+    public function vasteZinnen(Request $request, ElevenLabs $el)
+    {
+        abort_unless(self::magNova($request->user()), 403);
+        $lijst = \App\Services\Stem\VasteZinnen::lijst();
+        $vanaf = max(0, (int) $request->input('vanaf', 0));
+        $nieuw = 0;
+        $eind = microtime(true) + 20;   // ruim binnen de PHP-tijdslimiet blijven; de pagina vraagt de volgende portie
+        for ($i = $vanaf; $i < count($lijst); $i++) {
+            if (microtime(true) > $eind) {
+                break;
+            }
+            if (ElevenLabs::bewaard($lijst[$i])) {
+                continue;
+            }
+            try {
+                $el->spreek($lijst[$i]);
+                $nieuw++;
+            } catch (\RuntimeException $e) {
+                return ['fout' => $e->getMessage(), 'volgende' => $i, 'totaal' => count($lijst), 'nieuw' => $nieuw, 'klaar' => $this->aantalBewaard($lijst)];
+            }
+        }
+
+        return ['volgende' => $i < count($lijst) ? $i : null, 'totaal' => count($lijst), 'nieuw' => $nieuw, 'klaar' => $this->aantalBewaard($lijst)];
+    }
+
+    private function aantalBewaard(array $lijst): int
+    {
+        return count(array_filter($lijst, fn ($z) => ElevenLabs::bewaard($z)));
     }
 
     /** Vraag die Nova zelf niet herkent → Claude Haiku met tools die alleen lezen in CORE. */
@@ -202,10 +252,13 @@ class StemController extends Controller
             'stem' => CoreInstelling::waarde('elevenlabs_stem'),
             'naam' => CoreInstelling::waarde('nova_naam', 'Nova'),
             'effect' => CoreInstelling::waarde('nova_effect', 'strak'),
-            'model' => CoreInstelling::waarde('elevenlabs_model', 'eleven_multilingual_v2'),
+            'model' => ElevenLabs::model(),
             'af' => ElevenLabs::afstelling(),
             'modellen' => ElevenLabs::MODELLEN,
             'tegoed' => $el->tegoed(),
+            'vastTotaal' => count($vast = \App\Services\Stem\VasteZinnen::lijst()),
+            'vastKlaar' => $this->aantalBewaard($vast),
+            'tegoedOp' => Cache::has('elevenlabs_op'),
         ]);
     }
 
@@ -213,6 +266,7 @@ class StemController extends Controller
     {
         abort_unless(self::magNova($request->user()), 403);
         $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:'.implode(',', array_keys(ElevenLabs::MODELLEN)), 'stability' => 'nullable|numeric|between:0,1', 'similarity' => 'nullable|numeric|between:0,1', 'style' => 'nullable|numeric|between:0,1', 'speed' => 'nullable|numeric|between:0.7,1.2', 'claude_sleutel' => 'nullable|string|max:300', 'claude_wissen' => 'nullable|boolean', 'claude_aan' => 'nullable|boolean']);
+        Cache::forget('elevenlabs_op');   // na opslaan (bv. na een upgrade) direct opnieuw proberen
         if (! empty($d['claude_wissen'])) {
             CoreInstelling::zetGeheim('anthropic_sleutel', null);
         } elseif (! empty($d['claude_sleutel'])) {

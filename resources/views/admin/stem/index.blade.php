@@ -89,6 +89,14 @@
                 <div class="small text-muted">{{ $heeftSleutel ? 'Kon het tegoed niet ophalen.' : 'Vul eerst de API-sleutel in.' }}</div>
             @endif
         </div>
+        <div class="card p-4 mb-3">
+            <h6 class="mb-2">Vaste zinnen</h6>
+            <p class="small text-muted mb-2">De zinnen die {{ $naam }} het vaakst zegt, de vaste stukken van de dagstart en de getallen 0–120 worden één keer gemaakt en bewaard. Daarna kosten ze geen credits meer.</p>
+            <div class="small mb-2"><strong id="vastKlaar">{{ $vastKlaar }}</strong> van {{ $vastTotaal }} klaar.
+                @if($tegoedOp)<span class="text-danger">Tegoed bij ElevenLabs is op; {{ $naam }} spreekt nu met de stem van Chrome.</span>@endif</div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="vastMaken" @disabled(! $heeftSleutel || ! $stem || $vastKlaar >= $vastTotaal)>Vaste zinnen aanmaken</button>
+            <div class="small text-muted mt-2" id="vastMelding"></div>
+        </div>
         <div class="card p-4">
             <h6 class="mb-2">Testen</h6>
             <p class="small text-muted mb-0">Klik rechtsonder op de oranje bol en typ of zeg bijvoorbeeld:</p>
@@ -108,6 +116,23 @@ document.getElementById('beluister')?.addEventListener('click', () => {
     document.getElementById('testMelding').textContent = 'Bezig…';
     window.novaTest(v('testzin'), { model: v('model'), stability: v('stability'), similarity: v('similarity'), style: v('style'), speed: v('speed') }, v('effect'))
         .then(() => { const voet = document.getElementById('novaVoet'); document.getElementById('testMelding').textContent = voet && /fout|weigert|kent|tegoed|Stem:/i.test(voet.textContent) ? voet.textContent : 'Afgespeeld.'; });
+});
+document.getElementById('vastMaken')?.addEventListener('click', async (e) => {
+    const knop = e.currentTarget, melding = document.getElementById('vastMelding');
+    knop.disabled = true; melding.textContent = 'Bezig…';
+    let vanaf = 0, nieuw = 0;
+    try {
+        while (vanaf !== null) {
+            const r = await fetch(@json(route('admin.stem.vaste-zinnen')), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ vanaf }) });
+            const d = await r.json();
+            nieuw += d.nieuw || 0;
+            document.getElementById('vastKlaar').textContent = d.klaar;
+            if (d.fout) { melding.textContent = d.fout + ' (' + nieuw + ' nieuw gemaakt; de rest volgt als er weer tegoed is.)'; knop.disabled = false; return; }
+            vanaf = d.volgende;
+            melding.textContent = 'Bezig… ' + d.klaar + ' van ' + d.totaal;
+        }
+        melding.textContent = 'Klaar: ' + nieuw + ' nieuw gemaakt.';
+    } catch (x) { melding.textContent = 'Er ging iets mis: ' + x.message; knop.disabled = false; }
 });
 </script>
 @endpush

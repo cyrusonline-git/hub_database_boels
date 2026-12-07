@@ -3,6 +3,7 @@
 namespace App\Services\Stem;
 
 use App\Models\CoreInstelling;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
@@ -13,10 +14,30 @@ use Illuminate\Support\Facades\Storage;
  */
 class ElevenLabs
 {
-    // Model uit de instelling: 'eleven_multilingual_v2' (beste klank, standaard) of 'eleven_flash_v2_5' (sneller, half zoveel credits)
+    // Model uit de instelling: standaard 'eleven_flash_v2_5' (snel, half zoveel credits — Wim 07-12-2026, tegoed was op)
     public static function model(): string
     {
-        return CoreInstelling::waarde('elevenlabs_model', 'eleven_multilingual_v2');
+        return CoreInstelling::waarde('elevenlabs_model', 'eleven_flash_v2_5');
+    }
+
+    /** Zelfde tekstopschoning en cachepad als spreek(); null als de stem nog niet is ingesteld. */
+    public static function pad(string $tekst, array $over = []): ?string
+    {
+        $stem = CoreInstelling::waarde('elevenlabs_stem');
+        if (! $stem) {
+            return null;
+        }
+        $tekst = trim(preg_replace('/\s+/', ' ', $tekst));
+
+        return 'stem/'.md5($stem.'|'.json_encode(self::afstelling($over)).'|v3|'.$tekst).'.mp3';
+    }
+
+    /** Staat deze zin al als mp3 klaar (kost dan geen credits)? */
+    public static function bewaard(string $tekst): bool
+    {
+        $pad = self::pad($tekst);
+
+        return $pad && Storage::disk('local')->exists($pad);
     }
 
     public function ingesteld(): bool
@@ -56,9 +77,13 @@ class ElevenLabs
         if (! $sleutel || ! $stem) {
             throw new \RuntimeException('De stemassistent is nog niet ingesteld (sleutel of stem ontbreekt).');
         }
-        $pad = 'stem/'.md5($stem.'|'.json_encode($af).'|v3|'.$tekst).'.mp3';
+        $pad = self::pad($tekst, $over);
         if (Storage::disk('local')->exists($pad)) {
             return $pad;
+        }
+        // Tegoed op? Dan een uur lang niet steeds opnieuw bij ElevenLabs aankloppen (Nova valt terug op de Chrome-stem)
+        if (Cache::has('elevenlabs_op')) {
+            throw new \RuntimeException('Het tegoed bij ElevenLabs is op voor deze maand.');
         }
         $r = Http::timeout(30)->withHeaders(['xi-api-key' => $sleutel, 'Accept' => 'audio/mpeg'])
             ->post('https://api.elevenlabs.io/v1/text-to-speech/'.rawurlencode($stem).'?output_format=mp3_44100_128', [
@@ -68,6 +93,11 @@ class ElevenLabs
             ]);
         if (! $r->successful()) {
             $detail = $r->json('detail.message') ?? $r->json('detail.status') ?? $r->status();
+            // ElevenLabs geeft bij een leeg tegoed óók 401 (status quota_exceeded): eerst daarop controleren
+            if (str_contains(strtolower($r->json('detail.status').' '.$detail), 'quota')) {
+                Cache::put('elevenlabs_op', true, now()->addHour());
+                throw new \RuntimeException('Het tegoed bij ElevenLabs is op voor deze maand.');
+            }
             throw new \RuntimeException(match ($r->status()) {
                 401 => 'ElevenLabs weigert de sleutel (controleer de API-sleutel).',
                 404 => 'ElevenLabs kent deze stem niet (controleer het Voice-ID).',

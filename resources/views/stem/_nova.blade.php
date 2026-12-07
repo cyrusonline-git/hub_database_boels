@@ -310,24 +310,78 @@
             .replace(/\b\d+\b/g, (m) => m.length > 9 ? m.split('').map((c) => woord(+c)).join(' ') : woord(parseInt(m, 10)));
     }
 
-    let geblokkeerd = null;
+    let geblokkeerd = null, chromeGemeld = false;
+    // Haal één stuk op als mp3 (de server bewaart elk stuk; een bekend stuk kost geen credits)
+    async function haalClip(tekst, stemOpties) {
+        const r = await fetch(SPREEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'audio/mpeg, application/json' }, body: JSON.stringify(Object.assign({ tekst: voorStem(tekst) }, stemOpties || {})) });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.fout || ('Fout ' + r.status)); }
+        return audio().decodeAudioData(await r.arrayBuffer());
+    }
+    // Stilte aan begin en eind wegknippen, zodat losse stukken (tekst + getal) vloeiend achter elkaar klinken
+    function knip(buf, marge) {
+        const d = buf.getChannelData(0), drempel = 0.012, m = Math.floor(buf.sampleRate * marge);
+        let b = 0, e = d.length - 1;
+        while (b < e && Math.abs(d[b]) < drempel) b++;
+        while (e > b && Math.abs(d[e]) < drempel) e--;
+        b = Math.max(0, b - m); e = Math.min(d.length, e + m);
+        if (e - b < 10) return buf;
+        const uit = audio().createBuffer(buf.numberOfChannels, e - b, buf.sampleRate);
+        for (let k = 0; k < buf.numberOfChannels; k++) uit.copyToChannel(buf.getChannelData(k).subarray(b, e), k);
+        return uit;
+    }
+    // Terugval (Wim 07-12-2026): lukt ElevenLabs niet (tegoed op, storing), dan spreekt Nova met de gratis stem van Chrome
+    function chromeStem(tekst) {
+        return new Promise((klaar) => {
+            if (!window.speechSynthesis) return klaar();
+            speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(tekst), taal = TAAL === 'en' ? 'en' : 'nl';
+            const stemmen = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(taal));
+            u.voice = stemmen.find((v) => /google/i.test(v.name)) || stemmen.find((v) => /nl-NL|en-GB/i.test(v.lang)) || stemmen[0] || null;
+            u.lang = u.voice ? u.voice.lang : (taal === 'en' ? 'en-GB' : 'nl-NL'); u.rate = 1.05;
+            let tik = null;
+            u.onstart = () => { zetModus('spreekt'); tik = setInterval(() => { niveau = 0.15 + Math.random() * 0.35; }, 90); };
+            u.onend = u.onerror = () => { clearInterval(tik); niveau = 0; klaar(); };
+            speechSynthesis.speak(u);
+        });
+    }
+    if (window.speechSynthesis) speechSynthesis.getVoices();   // stemmenlijst alvast laden
+
+    // tekst = één zin, of een lijst stukken (de dagstart: vaste tekst + getallen apart)
     async function spreek(tekst, opties = {}) {
         // Kon het tabblad niet openen (Chrome blokkeert vensters zonder klik)? Zeg dan dat er een knop staat.
         if (geblokkeerd && Date.now() < geblokkeerd.tot) { tekst = t(`Klik op de knop om ${geblokkeerd.wat} te openen.`, `Click the button to open ${geblokkeerd.wat}.`); geblokkeerd = null; }
-        toonZin('nova', tekst);
+        const delen = Array.isArray(tekst) ? tekst.filter((x) => String(x).trim()) : [tekst];
+        const heel = delen.join(' ');
+        if (!Array.isArray(tekst)) toonZin('nova', heel);
         stopLuisteren();
         zetModus('spreekt', 'Denkt na');
         try {
-            const r = await fetch(SPREEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'audio/mpeg, application/json' }, body: JSON.stringify(Object.assign({ tekst: voorStem(tekst) }, opties.stem || {})) });
-            if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.fout || ('Fout ' + r.status)); }
+            let buffers;
+            try {
+                buffers = await Promise.all(delen.map((d) => haalClip(d, opties.stem)));
+            } catch (e) {
+                // ElevenLabs lukt niet → Chrome-stem
+                if (!chromeGemeld || opties.stem) $('novaVoet').textContent = t('Stem: ', 'Voice: ') + e.message + t(' Ik gebruik nu de stem van Chrome.', ' Using the Chrome voice for now.');
+                chromeGemeld = true;
+                bron = { stop: () => { if (window.speechSynthesis) speechSynthesis.cancel(); } };
+                await chromeStem(heel);
+                return;
+            }
             const c = audio(); if (c.state === 'suspended') await c.resume();
-            const buf = await c.decodeAudioData(await r.arrayBuffer());
+            if (delen.length > 1) buffers = buffers.map((b, i) => knip(b, i === delen.length - 1 ? 0.25 : 0.06));
             if (bron) try { bron.stop(); } catch (e) {}
-            bron = c.createBufferSource(); bron.buffer = buf; bron.connect(opties.effect ? maakKeten(opties.effect) : keten);
+            if (window.speechSynthesis) speechSynthesis.cancel();
+            const uit = opties.effect ? maakKeten(opties.effect) : keten;
             const data = new Uint8Array(analyser.frequencyBinCount);
             const meet = () => { if (modus !== 'spreekt') { niveau = 0; return; } analyser.getByteTimeDomainData(data); let s = 0; for (const x of data) s += Math.abs(x - 128); niveau = s / data.length / 40; requestAnimationFrame(meet); };
             zetModus('spreekt'); requestAnimationFrame(meet);
-            await new Promise((klaar) => { bron.onended = klaar; bron.start(); });
+            // Alle stukken naadloos achter elkaar inplannen op de audioklok
+            let t0 = c.currentTime + 0.03, laatste = null; const alle = [];
+            for (const b of buffers) {
+                const s = c.createBufferSource(); s.buffer = b; s.connect(uit); s.start(t0); t0 += b.duration; laatste = s; alle.push(s);
+            }
+            bron = { stop: () => alle.forEach((s) => { try { s.stop(); } catch (e) {} }) };
+            await new Promise((klaar) => { laatste.onended = klaar; });
         } catch (e) {
             $('novaVoet').textContent = 'Stem: ' + e.message;
         } finally {
@@ -612,12 +666,12 @@
         if (!INGEBED) return;
         const vandaag = new Date().toISOString().slice(0, 10);
         try { if (localStorage.getItem('nova_briefing') === vandaag) return; } catch (e) {}
-        let tekst = null;
-        try { const r = await fetch(BRIEFING_URL, { headers: { Accept: 'application/json' } }); tekst = r.ok ? (await r.json()).tekst : null; } catch (e) {}
+        let tekst = null, delen = null;
+        try { const r = await fetch(BRIEFING_URL, { headers: { Accept: 'application/json' } }); const j = r.ok ? await r.json() : {}; tekst = j.tekst || null; delen = j.delen || null; } catch (e) {}
         if (!tekst) return;
         try { localStorage.setItem('nova_briefing', vandaag); } catch (e) {}
         toonZin('nova', tekst);
-        const speel = () => { audio(); spreek(tekst); };
+        const speel = () => { audio(); spreek(delen && delen.length ? delen : tekst); };
         // Chrome speelt pas geluid na een klik of toets: lukt het niet meteen, dan bij je eerste klik op de pagina
         const proef = new (window.AudioContext || window.webkitAudioContext)();
         const mag = proef.state === 'running'; proef.close();
