@@ -35,9 +35,7 @@ class BadgeController extends Controller
 
     public function storeInternal(Request $request)
     {
-        $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-        abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
-
+        // Toegang: middleware 'intern' (sleutel, of tijdens de overgang de eigen server)
         $request->validate(['app' => ['required', 'string', 'max:100']]);
         $app = Application::where('slug', $request->input('app'))->first();
         abort_unless($app, 404, 'Onbekende applicatie.');

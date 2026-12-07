@@ -11,136 +11,115 @@ use Illuminate\Support\Facades\Route;
 // sessie nodig — bv. klanten zoeken terwijl iemand lokaal is ingelogd in de
 // app). Alleen bereikbaar vanaf de eigen server, net als de core-users.php
 // conventie in de apps.
-Route::get('/internal/customers', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
-    return app(\App\Http\Controllers\Api\DataController::class)->customers($request);
-});
+// Alle interne koppelingen: sleutel (X-Core-Intern) of — tijdens de overgang — de eigen server. Zie InternToegang.
+Route::middleware('intern')->group(function () {
+    Route::get('/internal/customers', function (Request $request) {
+        return app(\App\Http\Controllers\Api\DataController::class)->customers($request);
+    });
 
-// Afkoopprijzen per subgroep voor child-apps op dezelfde server (zelfde IP-guard).
-Route::get('/internal/afkoopprijzen', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
-    return app(\App\Http\Controllers\Api\AfkoopController::class)->index($request);
-});
+    // Afkoopprijzen per subgroep voor child-apps op dezelfde server (zelfde IP-guard).
+    Route::get('/internal/afkoopprijzen', function (Request $request) {
+        return app(\App\Http\Controllers\Api\AfkoopController::class)->index($request);
+    });
 
-// Materieellijst (producttypes/subgroepen) voor child-apps op dezelfde
-// server — o.a. de artikel-zoeker van de offerte-app. Zelfde IP-guard.
-Route::get('/internal/subgroups', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Materieellijst (producttypes/subgroepen) voor child-apps op dezelfde
+    // server — o.a. de artikel-zoeker van de offerte-app. Zelfde IP-guard.
+    Route::get('/internal/subgroups', function (Request $request) {
 
-    $q = trim((string) $request->input('q'));
-    if (mb_strlen($q) < 2) {
-        return [];
-    }
-    $like = '%'.$q.'%';
+        $q = trim((string) $request->input('q'));
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        $like = '%'.$q.'%';
 
-    return \App\Models\MachineSubgroup::query()
-        ->where(fn ($w) => $w
-            ->where('subgroup_number', 'like', $like)
-            ->orWhere('subgroup_name', 'like', $like)
-            ->orWhere('merk', 'like', $like)
-            ->orWhere('type', 'like', $like))
-        ->orderBy('subgroup_name')
-        ->limit(intval($request->input('limit', 20)))
-        ->get(['subgroup_number', 'subgroup_name', 'merk', 'type']);
-});
+        return \App\Models\MachineSubgroup::query()
+            ->where(fn ($w) => $w
+                ->where('subgroup_number', 'like', $like)
+                ->orWhere('subgroup_name', 'like', $like)
+                ->orWhere('merk', 'like', $like)
+                ->orWhere('type', 'like', $like))
+            ->orderBy('subgroup_name')
+            ->limit(intval($request->input('limit', 20)))
+            ->get(['subgroup_number', 'subgroup_name', 'merk', 'type']);
+    });
 
-// Transporttarief voor de transportplanner (planning.sorai.nl) op dezelfde server.
-// Zelfde IP-guard. Geeft kosten (inkoop) + verkoop (klant-tarief) voor een postcode +
-// wagentype + periode, uit de centrale transport_settings (zie TransportTarief-service).
-Route::get('/internal/transport-tarief', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
-    return \App\Services\TransportTarief::bereken(
-        $request->input('postcode', ''),
-        (int) $request->input('middel', 0),
-        (int) $request->input('periode', 0),
-        $request->input('jaar') ?: null,
-        $request->input('maand') ?: null
-    );
-});
+    // Transporttarief voor de transportplanner (planning.sorai.nl) op dezelfde server.
+    // Zelfde IP-guard. Geeft kosten (inkoop) + verkoop (klant-tarief) voor een postcode +
+    // wagentype + periode, uit de centrale transport_settings (zie TransportTarief-service).
+    Route::get('/internal/transport-tarief', function (Request $request) {
+        return \App\Services\TransportTarief::bereken(
+            $request->input('postcode', ''),
+            (int) $request->input('middel', 0),
+            (int) $request->input('periode', 0),
+            $request->input('jaar') ?: null,
+            $request->input('maand') ?: null
+        );
+    });
 
-// De 16 wagentypes + periodes, zodat de planner ze kan tonen (voertuig-koppeling, aanvraag).
-Route::get('/internal/transport-middelen', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
-    return \App\Services\TransportTarief::middelen();
-});
+    // De 16 wagentypes + periodes, zodat de planner ze kan tonen (voertuig-koppeling, aanvraag).
+    Route::get('/internal/transport-middelen', function (Request $request) {
+        return \App\Services\TransportTarief::middelen();
+    });
 
-// Inhuur-app (inhuur.sorai.nl, zelfde server): welke contracten staan in de nieuwste WOW (alle depots)? Voor de
-// afstemming "contract afgesloten in InspHire, maar nog open in de inhuur-app". Alleen contractnummers. Zelfde IP-guard.
-Route::get('/internal/wow-contracten', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Inhuur-app (inhuur.sorai.nl, zelfde server): welke contracten staan in de nieuwste WOW (alle depots)? Voor de
+    // afstemming "contract afgesloten in InspHire, maar nog open in de inhuur-app". Alleen contractnummers. Zelfde IP-guard.
+    Route::get('/internal/wow-contracten', function (Request $request) {
 
-    return app(\App\Services\Sap\HireData::class)->wowContracten();
-});
+        return app(\App\Services\Sap\HireData::class)->wowContracten();
+    });
 
-// Waar stond deze machine in huur (WOW)? Voor de schade-app op dezelfde server: vult bij het scannen van een
-// schade contract, klant en projectnummer in. Zelfde IP-guard; geeft alleen de benodigde velden terug.
-Route::get('/internal/hire/machines/{nummer}', function (Request $request, string $nummer) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Waar stond deze machine in huur (WOW)? Voor de schade-app op dezelfde server: vult bij het scannen van een
+    // schade contract, klant en projectnummer in. Zelfde IP-guard; geeft alleen de benodigde velden terug.
+    Route::get('/internal/hire/machines/{nummer}', function (Request $request, string $nummer) {
 
-    return app(\App\Services\Sap\HireData::class)->machineVoorSchade($nummer);
-})->where('nummer', '[A-Za-z0-9\-\s]{3,30}');
+        return app(\App\Services\Sap\HireData::class)->machineVoorSchade($nummer);
+    })->where('nummer', '[A-Za-z0-9\-\s]{3,30}');
 
-// Klantportaal (Shell, shell.sorai.nl): ophaalplanning (WOW To Collect) en nog te leveren regels (3.4) voor één klant,
-// op debiteurnummers (?debiteuren=1,2) en/of naamdeel (?naam=shell). Zonder tarieven/pickstand. Zelfde IP-guard.
-Route::get('/internal/klant-projecten', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
-    $naam = (string) $request->input('naam', '');
-    abort_if($naam !== '' && mb_strlen(trim($naam)) < 4, 422, 'naam: minimaal 4 tekens');
+    // Klantportaal (Shell, shell.sorai.nl): ophaalplanning (WOW To Collect) en nog te leveren regels (3.4) voor één klant,
+    // op debiteurnummers (?debiteuren=1,2) en/of naamdeel (?naam=shell). Zonder tarieven/pickstand. Zelfde IP-guard.
+    Route::get('/internal/klant-projecten', function (Request $request) {
+        $naam = (string) $request->input('naam', '');
+        abort_if($naam !== '' && mb_strlen(trim($naam)) < 4, 422, 'naam: minimaal 4 tekens');
 
-    return app(\App\Services\Sap\KlantProjecten::class)->voorKlant($naam, array_slice(explode(',', (string) $request->input('debiteuren', '')), 0, 200));
-});
+        return app(\App\Services\Sap\KlantProjecten::class)->voorKlant($naam, array_slice(explode(',', (string) $request->input('debiteuren', '')), 0, 200));
+    });
 
-// Werkplaatsbord van het dashboard (TV-scherm zonder gebruikerssessie): wat moet de werkplaats nakijken. Zelfde IP-guard.
-Route::get('/internal/werkplaats', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Werkplaatsbord van het dashboard (TV-scherm zonder gebruikerssessie): wat moet de werkplaats nakijken. Zelfde IP-guard.
+    Route::get('/internal/werkplaats', function (Request $request) {
 
-    return app(\App\Http\Controllers\Api\VoorraadController::class)->werkplaats($request);
-});
+        return app(\App\Http\Controllers\Api\VoorraadController::class)->werkplaats($request);
+    });
 
-// Goederen-in (0.05) voor de tankapp: wat moet er nog afgetankt worden? Zelfde IP-guard.
-Route::get('/internal/goederen-in', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Goederen-in (0.05) voor de tankapp: wat moet er nog afgetankt worden? Zelfde IP-guard.
+    Route::get('/internal/goederen-in', function (Request $request) {
 
-    return app(\App\Services\Sap\HireData::class)->goederenIn(preg_replace('/\D/', '', (string) $request->input('depot')) ?: null, $request->boolean('diesel'));
-});
+        return app(\App\Services\Sap\HireData::class)->goederenIn(preg_replace('/\D/', '', (string) $request->input('depot')) ?: null, $request->boolean('diesel'));
+    });
 
-// Afkoopprijs bij een machine- of subgroepnummer (schade-app: total loss of repareren?). Zelfde IP-guard.
-Route::get('/internal/afkoopprijs', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Afkoopprijs bij een machine- of subgroepnummer (schade-app: total loss of repareren?). Zelfde IP-guard.
+    Route::get('/internal/afkoopprijs', function (Request $request) {
 
-    return \App\Models\BuyoutPrice::voorNummer($request->input('nummer'), $request->input('subgroep'));
-});
+        return \App\Models\BuyoutPrice::voorNummer($request->input('nummer'), $request->input('subgroep'));
+    });
 
-// Organisatiestructuur (incl. afdelingen + adres per vestiging) voor child-apps op dezelfde server, zonder
-// gebruikerssessie — o.a. de schade-app synchroniseert hiermee haar vestigingen. Zelfde IP-guard.
-Route::get('/internal/infrastructure', function (Request $request) {
-    $eigen = [$request->server('SERVER_ADDR'), '127.0.0.1', '::1'];
-    abort_unless(in_array($request->ip(), array_filter($eigen), true), 403);
+    // Organisatiestructuur (incl. afdelingen + adres per vestiging) voor child-apps op dezelfde server, zonder
+    // gebruikerssessie — o.a. de schade-app synchroniseert hiermee haar vestigingen. Zelfde IP-guard.
+    Route::get('/internal/infrastructure', function (Request $request) {
 
-    return [
-        'afdelingen' => config('boels.afdelingen', []),
-        'units' => \App\Models\BusinessUnit::with('areas.depots')->orderBy('sort_order')->orderBy('name')->get()
-            ->map(fn ($u) => [
-                'name' => $u->name,
-                'areas' => $u->areas->map(fn ($a) => [
-                    'id' => $a->id,
-                    'name' => $a->name,
-                    'country' => $a->country,
-                    'depots' => $a->depots->map(fn ($d) => $d->apiGegevens())->values(),
+        return [
+            'afdelingen' => config('boels.afdelingen', []),
+            'units' => \App\Models\BusinessUnit::with('areas.depots')->orderBy('sort_order')->orderBy('name')->get()
+                ->map(fn ($u) => [
+                    'name' => $u->name,
+                    'areas' => $u->areas->map(fn ($a) => [
+                        'id' => $a->id,
+                        'name' => $a->name,
+                        'country' => $a->country,
+                        'depots' => $a->depots->map(fn ($d) => $d->apiGegevens())->values(),
+                    ])->values(),
                 ])->values(),
-            ])->values(),
-    ];
+        ];
+    });
 });
 
 // Notificatie-tellers voor de dashboard-tegels. Child-apps melden hier
@@ -151,7 +130,7 @@ Route::get('/internal/infrastructure', function (Request $request) {
 //   POST /api/badge  { app: "tankapp", k: "<sync_key>", email: "x@boels.nl", count: 1 }
 //   of in bulk:      { app, k, items: [ { email, count }, ... ] }
 Route::post('/badge', [\App\Http\Controllers\Api\BadgeController::class, 'store'])->middleware('throttle:120,1');
-Route::post('/internal/badge', [\App\Http\Controllers\Api\BadgeController::class, 'storeInternal'])->middleware('throttle:120,1');
+Route::post('/internal/badge', [\App\Http\Controllers\Api\BadgeController::class, 'storeInternal'])->middleware(['intern', 'throttle:120,1']);
 
 Route::middleware('auth:sanctum')->group(function () {
 
