@@ -1,19 +1,10 @@
 <?php
 /**
  * Boels CORE — laatste regels uit storage/logs/laravel.log (alleen-lezen).
- * Open: https://databasehub.sorai.nl/__log.php?k=<DEPLOY_SECRET>&n=120
+ * Open: https://databasehub.sorai.nl/__log.php?n=120
  */
-$secret = null;
-foreach ([__DIR__ . '/../laravel_app/.env', __DIR__ . '/../.env'] as $envFile) {
-    if (file_exists($envFile) && preg_match('/^DEPLOY_SECRET=(.+)$/m', file_get_contents($envFile), $m)) {
-        $secret = trim($m[1]);
-        break;
-    }
-}
-if ($secret === null || ! hash_equals($secret, (string) ($_GET['k'] ?? ''))) {
-    http_response_code(403);
-    exit('forbidden');
-}
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 header('Content-Type: text/plain; charset=utf-8');
 $n = max(10, min(2000, intval($_GET['n'] ?? 120)));
 $root = null;

@@ -2,7 +2,7 @@
 
 Vier Smartview-rapporten voeden het Industrial-dashboard (dashboard.sorai.nl) en zijn via de CORE-API
 beschikbaar voor andere apps. Upload: **Beheer → Uploads Smartview** (sleep op de kaart) of
-`curl -F file=@"<bestand>" "https://databasehub.sorai.nl/__sap_upload.php?k=<DEPLOY_SECRET>"`
+`curl -H "X-Deploy-Key: <DEPLOY_SECRET>" -F file=@"<bestand>" "https://databasehub.sorai.nl/__sap_upload.php"`
 of op de server `php artisan sap:import <pad>`. Herkenning gebeurt op de **kopregel**.
 Elke upload is een snapshot (`sap_uploads`); de API leest altijd de laatste. Regels van oude
 snapshots worden na `config('sap.bewaar_snapshots')` (30) uploads opgeruimd, de samenvatting blijft.

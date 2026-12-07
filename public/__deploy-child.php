@@ -9,7 +9,7 @@
  * de SMTP-mailinstellingen worden uit de CORE-.env overgenomen), daarna
  * migreert hij en cleart hij de caches. Herhaalbaar; blijft staan.
  *
- * Open: https://databasehub.sorai.nl/__deploy-child.php?k=<DEPLOY_SECRET>&app=voorraad[&tag=...]
+ * Open: https://databasehub.sorai.nl/__deploy-child.php?app=voorraad[&tag=...]
  */
 $apps = [
     'voorraad' => ['domein' => 'voorraad.sorai.nl', 'repo' => 'cyrusonline-git/voorraad-tool', 'naam' => 'Voorraad tool'],
@@ -23,12 +23,8 @@ foreach ([__DIR__ . '/../laravel_app/.env', __DIR__ . '/../.env'] as $p) {
 }
 if (! $coreEnv) exit('env niet gevonden');
 $coreEnvInhoud = file_get_contents($coreEnv);
-if (! preg_match('/^DEPLOY_SECRET=(.+)$/m', $coreEnvInhoud, $m)
-    || ! hash_equals(trim($m[1]), (string) ($_GET['k'] ?? ''))) {
-    http_response_code(403);
-    exit('forbidden');
-}
-$secret = trim($m[1]);
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 $appKey = (string) ($_GET['app'] ?? '');
 if (! isset($apps[$appKey])) {
     exit('Onbekende app. Bekend: ' . implode(', ', array_keys($apps)) . "\n");
@@ -178,4 +174,4 @@ try {
 foreach ($downloads as $p) @unlink($p);
 @rmdir($tmpDir);
 echo "\n" . str_repeat('=', 60) . "\n✓ {$app['naam']} staat op https://{$app['domein']}\n";
-echo "Volgende deploys kunnen ook rechtstreeks: https://{$app['domein']}/__pull_deploy.php?k=<DEPLOY_SECRET>\n";
+echo "Volgende deploys kunnen ook rechtstreeks: https://{$app['domein']}/__pull_deploy.php\n";

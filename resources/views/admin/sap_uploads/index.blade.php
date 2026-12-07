@@ -88,7 +88,7 @@
 </div>
 
 <p class="text-muted small mt-3">
-    Ook via script: <code>curl -F file=@"&lt;bestand&gt;" "{{ url('/__sap_upload.php') }}?k=&lt;DEPLOY_SECRET&gt;"</code>
+    Ook via script: <code>curl -H "X-Deploy-Key: &lt;DEPLOY_SECRET&gt;" -F file=@"&lt;bestand&gt;" "{{ url('/__sap_upload.php') }}"</code>
     (soort wordt herkend) — of op de server <code>php artisan sap:import &lt;pad&gt;</code>.
 </p>
 @endsection

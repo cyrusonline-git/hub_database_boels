@@ -6,27 +6,18 @@
  * (omzeilt de instabiele FTP-verbinding van Antagonist).
  *
  * Aanroep:
- *   https://databasehub.sorai.nl/__pull_deploy.php?k=<DEPLOY_SECRET>
+ *   https://databasehub.sorai.nl/__pull_deploy.php
  *
  * Optioneel: een specifieke tag:
- *   https://databasehub.sorai.nl/__pull_deploy.php?k=<DEPLOY_SECRET>&tag=v1.0.5
+ *   https://databasehub.sorai.nl/__pull_deploy.php?tag=v1.0.5
  *
  * BLIJFT staan op de server — verwijdert zichzelf NIET, want je gebruikt
  * hem bij elke deploy opnieuw.
  */
 
 // Sleutel komt uitsluitend uit de server-.env (DEPLOY_SECRET); zonder die regel is dit script dicht.
-$secret = null;
-foreach ([__DIR__ . '/../laravel_app/.env', __DIR__ . '/../.env'] as $envFile) {
-    if (file_exists($envFile) && preg_match('/^DEPLOY_SECRET=(.+)$/m', file_get_contents($envFile), $m)) {
-        $secret = trim($m[1]);
-        break;
-    }
-}
-if ($secret === null || $secret === '' || ! hash_equals($secret, (string) ($_GET['k'] ?? ''))) {
-    http_response_code(403);
-    exit('forbidden');
-}
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 
 @set_time_limit(300);
 @ini_set('memory_limit', '256M');
@@ -179,7 +170,10 @@ echo str_repeat('=', 60) . "\n";
 foreach (['__check-access.php', '__check-apps.php', '__check-depots.php', '__check-klanten.php',
           '__env-bp.php', '__env-offertes.php', '__env-projectschade.php', '__env-rmw.php', '__env-scanner.php',
           '__env-shell.php', '__env-tankapp.php', '__env-voorraad.php', '__fix-depotnamen.php', '__mail-smtp.php',
-          '__harden.php', '__phpinfo.php', '__test.php'] as $oud) {
+          '__harden.php', '__phpinfo.php', '__test.php',
+          // Wim 07-12-2026 (veiligheid): eenmalige scripts opgeruimd
+          '__env-planner.php', '__env-projecten.php', '__env-servicedesk.php', '__fix_vraagbaak_url.php',
+          '__inhuurcheck.php', '__vraagbaak-check.php', '__php.php', '__apps.php'] as $oud) {
     if (is_file($here . '/' . $oud)) {
         @unlink($here . '/' . $oud);
         echo "  - verwijderd: $oud\n";
@@ -189,4 +183,4 @@ foreach (['__check-access.php', '__check-apps.php', '__check-depots.php', '__che
 echo "✓ Deploy klaar! Boels CORE is bijgewerkt.\n";
 echo str_repeat('=', 60) . "\n";
 echo "\nTip: voor een specifieke versie, gebruik:\n";
-echo "  __pull_deploy.php?k=$secret&tag=v1.0.X\n";
+echo "  curl -H 'X-Deploy-Key: …' '__pull_deploy.php?tag=deploy-…'\n";

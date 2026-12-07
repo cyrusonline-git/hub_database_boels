@@ -2,22 +2,13 @@
 /**
  * Boels CORE — Smartview-export uploaden via script (zelfde verwerking als Beheer → Uploads Smartview).
  *
- *   curl -F file=@"boels_whatsoutwhere_incllimitedmode.xls" "https://databasehub.sorai.nl/__sap_upload.php?k=<DEPLOY_SECRET>"
+ *   curl -H "X-Deploy-Key: <DEPLOY_SECRET>" -F file=@"boels_whatsoutwhere_incllimitedmode.xls" "https://databasehub.sorai.nl/__sap_upload.php"
  *   optioneel &soort=wow|factuurrun|planning|reserveringen (controle), &status=1 (alleen laatste stand tonen)
  *
  * Beveiligd met DEPLOY_SECRET uit de server-.env. Blijft staan.
  */
-$secret = null;
-foreach ([__DIR__.'/../laravel_app/.env', __DIR__.'/../.env'] as $envFile) {
-    if (file_exists($envFile) && preg_match('/^DEPLOY_SECRET=(.+)$/m', file_get_contents($envFile), $m)) {
-        $secret = trim($m[1]);
-        break;
-    }
-}
-if ($secret === null || ! hash_equals($secret, (string) ($_GET['k'] ?? ''))) {
-    http_response_code(403);
-    exit('forbidden');
-}
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 @set_time_limit(600);
 header('Content-Type: text/plain; charset=utf-8');
 $root = null;

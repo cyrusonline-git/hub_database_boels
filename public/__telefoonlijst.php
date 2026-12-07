@@ -3,8 +3,8 @@
  * Boels CORE — telefoonlijst/personeelsnummers AANVULLEN op medewerkerkaarten (blijft staan).
  *
  * Gebruik (CSV met ; en kop naam;personeelsnummer;telefoon, als upload-veld "csv"):
- *   proefdraaien: curl -F csv=@lijst.csv "https://databasehub.sorai.nl/__telefoonlijst.php?k=<DEPLOY_SECRET>"
- *   wegschrijven: curl -F csv=@lijst.csv "https://databasehub.sorai.nl/__telefoonlijst.php?k=<DEPLOY_SECRET>&apply=1"
+ *   proefdraaien: curl -H "X-Deploy-Key: <DEPLOY_SECRET>" -F csv=@lijst.csv "https://databasehub.sorai.nl/__telefoonlijst.php"
+ *   wegschrijven: curl -H "X-Deploy-Key: <DEPLOY_SECRET>" -F csv=@lijst.csv "https://databasehub.sorai.nl/__telefoonlijst.php?apply=1"
  *
  * Regels — er wordt alleen AANGEVULD, nooit vervangen:
  *  - personeelsnummer: alleen gezet als het huidige nummer leeg is of automatisch
@@ -23,11 +23,8 @@
  *    'telefoonlijst' en worden door de Industrial-import (sync-modus) met rust gelaten.
  * Wijzigingen lopen via het Employee-model (audit-log).
  */
-$secret = null;
-foreach ([__DIR__ . '/../laravel_app/.env', __DIR__ . '/../.env'] as $envFile) {
-    if (file_exists($envFile) && preg_match('/^DEPLOY_SECRET=(.+)$/m', file_get_contents($envFile), $m)) { $secret = trim($m[1]); break; }
-}
-if ($secret === null || $secret === '' || ! hash_equals($secret, (string) ($_GET['k'] ?? ''))) { http_response_code(403); exit('forbidden'); }
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 header('Content-Type: text/plain; charset=utf-8');
 @set_time_limit(120);
 

@@ -2,24 +2,15 @@
 /**
  * Boels CORE — Migrate-only script.
  *
- * Open: https://databasehub.sorai.nl/__migrate.php?k=<DEPLOY_SECRET>
+ * Open: https://databasehub.sorai.nl/__migrate.php
  * BLIJFT staan op de server (net als __pull_deploy.php) — je gebruikt hem
  * bij elke deploy opnieuw, en hij is beveiligd met de DEPLOY_SECRET.
  */
 
 // Sleutel komt uit de server-.env (DEPLOY_SECRET); oude vaste sleutel
 // geldt alleen zolang __harden.php nog niet gedraaid heeft.
-$secret = null; // alleen DEPLOY_SECRET uit de server-.env
-foreach ([__DIR__ . '/../laravel_app/.env', __DIR__ . '/../.env'] as $envFile) {
-    if (file_exists($envFile) && preg_match('/^DEPLOY_SECRET=(.+)$/m', file_get_contents($envFile), $m)) {
-        $secret = trim($m[1]);
-        break;
-    }
-}
-if ($secret === null || $secret === '' || ! hash_equals($secret, (string) ($_GET['k'] ?? ''))) {
-    http_response_code(403);
-    exit('forbidden');
-}
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 
 @set_time_limit(300);
 header('Content-Type: text/plain; charset=utf-8');

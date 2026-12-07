@@ -1,15 +1,12 @@
 <?php
 /**
  * Boels CORE — gebruiker/medewerker opzoeken (alleen-lezen, blijft staan).
- * Open: https://databasehub.sorai.nl/__user.php?k=<DEPLOY_SECRET>&q=<naam of e-mail>
+ * Open: https://databasehub.sorai.nl/__user.php?q=<naam of e-mail>
  * Toont wat child-apps via /api/me krijgen: allowed_depots/areas van het ACCOUNT,
  * met terugval op de medewerkerkaart, plus rollen per app.
  */
-$secret = null;
-foreach ([__DIR__ . '/../laravel_app/.env', __DIR__ . '/../.env'] as $envFile) {
-    if (file_exists($envFile) && preg_match('/^DEPLOY_SECRET=(.+)$/m', file_get_contents($envFile), $m)) { $secret = trim($m[1]); break; }
-}
-if ($secret === null || ! hash_equals($secret, (string) ($_GET['k'] ?? ''))) { http_response_code(403); exit('forbidden'); }
+require __DIR__ . '/__sleutel.php';
+$secret = boels_controleer_sleutel();
 header('Content-Type: text/plain; charset=utf-8');
 $root = null;
 foreach ([__DIR__ . '/../laravel_app', __DIR__ . '/..'] as $p) { if (file_exists($p . '/vendor/autoload.php')) { $root = realpath($p); break; } }
