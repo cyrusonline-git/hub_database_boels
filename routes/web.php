@@ -54,6 +54,17 @@ Route::middleware('auth')->group(function () {
     Route::post('/stem/denk', [\App\Http\Controllers\StemController::class, 'denk'])->middleware('throttle:20,1')->name('stem.denk');
     Route::get('/stem/zoek', [\App\Http\Controllers\StemController::class, 'zoek'])->middleware('throttle:60,1')->name('stem.zoek');
     // Handleidingen per app en rol (Wim 29-11-2026)
+    // Bulkretour V2 (Wim 07-12-2026): in CORE zelf, rollen van de app 'bulkretour' (melder / beheerder)
+    Route::prefix('bulkretour')->name('bulkretour.')->controller(\App\Http\Controllers\BulkretourController::class)->group(function () {
+        Route::get('/', 'index')->name('melden');
+        Route::post('/', 'verzenden')->middleware('throttle:20,1')->name('verzenden');
+        Route::post('/artikel', 'nieuwArtikel')->middleware('throttle:20,1')->name('artikel.nieuw');
+        Route::get('/beheer', 'beheer')->name('beheer');
+        Route::post('/beheer/artikel/{artikel}', 'artikel')->name('beheer.artikel');
+        Route::post('/beheer/instellingen', 'instellingen')->name('beheer.instellingen');
+        Route::post('/beheer/import', 'importeer')->middleware('throttle:5,1')->name('beheer.import');
+    });
+
     Route::get('/handleidingen', [\App\Http\Controllers\HandleidingController::class, 'index'])->name('handleidingen.index');
     Route::get('/handleidingen/{app}/{doc?}', [\App\Http\Controllers\HandleidingController::class, 'index'])
         ->where(['app' => '[a-z0-9_-]+', 'doc' => '[a-z0-9_-]+'])->name('handleidingen.show');
