@@ -16,7 +16,9 @@
     .lp a:hover { color: #ff6600; }
 
     /* Welkom: grote titel, datum eronder */
-    .lp-welkom { text-align: center; margin: .75rem 0 1.25rem; }
+    .lp-welkom { text-align: center; margin: .75rem 0 1.25rem; position: relative; }
+    .lp-welkom-foto { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 84px; width: auto; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.16); pointer-events: none; }
+    @media (max-width: 991.98px) { .lp-welkom-foto { display: none; } }
     .lp-welkom h3 { font-size: clamp(2rem, 3.6vw, 2.75rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; margin: 0 0 .35rem; }
     .lp-welkom p { color: var(--lp-tekst-2); font-size: 1.0625rem; margin: 0; }
 
@@ -145,15 +147,7 @@
 <div class="lp">
 @php($u = auth()->user())
 
-@if (strtolower($u->email) === 'lisanne.rodrigues@boels.nl')
-    {{-- Persoonlijke verrassing 😉 — vast in de rechterbovenhoek, ±1 cm onder
-         haar naam in de header. pointer-events:none zodat het menu onder haar
-         naam er gewoon overheen werkt. --}}
-    <img src="{{ asset('images/welkom-lisanne.jpg') }}" alt=""
-         style="position:fixed; top:102px; right:31px; height:150px; width:auto;
-                border-radius:16px; box-shadow:0 4px 14px rgba(0,0,0,.18);
-                z-index:1; pointer-events:none;">
-@endif
+{{-- Persoonlijke verrassing voor Lisanne staat sinds 08-12-2026 in de welkomstkop (launcher/_kop), niet meer vast over de apps --}}
 
 {{-- Beheerder: bekijk de startpagina als een dashboardrol (Wim 04-12-2026) --}}
 @if($isAdmin && isset($alsRollen) && $alsRollen->isNotEmpty())
