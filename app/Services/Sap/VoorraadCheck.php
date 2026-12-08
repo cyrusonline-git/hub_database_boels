@@ -485,7 +485,10 @@ class VoorraadCheck
         $regels = ReservationLine::where('upload_id', $rs->id)->where('contract_number', 'like', $depot.'%')->get();
         $vandaag = now()->toDateString();
         // Zoals vraag(): contracten t/m de horizon (ook achterstallig), offertes alleen binnen de horizon (Wim 04-12-2026: offertes tellen mee)
-        $open = $this->openRegels($regels)->filter(fn ($r) => $r['offerte'] ? ($offertes && $r['datum'] && $r['datum'] >= $vandaag && $r['datum'] <= $tot) : (! $r['datum'] || $r['datum'] <= $tot));
+        // Offertes binnen de horizon houden ALTIJD voorraad vast (op datumvolgorde, zoals de voorraadcheck), ook als ze zelf
+        // niet op het bord komen ($offertes = false) — anders krijgt een latere order een machine die al aan een offerte
+        // hangt en ziet de werkplaats niet dat er iets uit onderhoud moet (Wim 08-12-2026: 100 kVA bij Alco).
+        $open = $this->openRegels($regels)->filter(fn ($r) => $r['offerte'] ? ($r['datum'] && $r['datum'] >= $vandaag && $r['datum'] <= $tot) : (! $r['datum'] || $r['datum'] <= $tot));
         if ($open->isEmpty()) {
             return $uit;
         }
@@ -524,6 +527,9 @@ class VoorraadCheck
                     $voorraad[$r['subgroep']][$st] -= $neem;
                     $rest -= $neem;
                 }
+            }
+            if ($r['offerte'] && ! $offertes) {
+                continue;   // offerte: voorraad is hierboven gereserveerd, maar de offerte zelf staat niet op het bord
             }
             $c = $r['contract_number'];
             if (! isset($contracten[$c])) {
