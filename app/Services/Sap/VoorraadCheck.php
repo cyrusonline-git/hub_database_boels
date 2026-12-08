@@ -347,6 +347,15 @@ class VoorraadCheck
             if ($r['offerte'] ? ! ($metOffertes && $d && $d >= $vandaag && $d <= $tot) : ($d && $d > $tot)) {
                 continue;   // offertes alleen binnen de horizon; contracten t/m de horizon (ook achterstallige)
             }
+            // Op volgorde van leverdatum, net als het werkplaatsbord (Wim 08-12-2026): alleen wat EERDER geleverd wordt
+            // (of dezelfde dag met een lager contractnummer) gaat vóór. Een latere order of offerte pakt de vrije machine
+            // van dit contract niet af. Zonder datum = achteraan.
+            $grens = $nodig[$sub]['leverdatum'] ?? null;
+            $eerder = $grens === null
+                || ($d !== null && ($d < $grens || ($d === $grens && strcmp((string) $r['contract_number'], (string) min($contracten)) < 0)));
+            if (! $eerder) {
+                continue;
+            }
             $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => $r['offerte']];
         }
 
