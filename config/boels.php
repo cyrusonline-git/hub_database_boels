@@ -39,7 +39,7 @@ return [
     // Chat-pop-up: ontvangers krijgen een venster midden in beeld zodra een
     // van de afzenders hun een chatbericht stuurt (alleen deze combinatie).
     'chat_popup' => [
-        'ontvangers' => ['lisanne.rodrigues@boels.nl'],
+        'ontvangers' => [],   // Wim 08-12-2026: pop-up voor Lisanne Rodrigues eruit gehaald (leeg = niemand een pop-up)
         'afzenders'  => ['w_groeneweg@hotmail.com', 'wim.groeneweg@boels.nl'],
     ],
 ];
