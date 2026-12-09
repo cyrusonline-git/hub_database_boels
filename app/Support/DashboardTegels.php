@@ -76,7 +76,7 @@ class DashboardTegels
             'vlootmanager' => ['indeling' => 'dashboard', 'tegels' => $basis],
             'expeditie' => ['indeling' => 'gewoon', 'tegels' => ['planning', 'ophalen', 'voorraad']],
             'werkplaats' => ['indeling' => 'gewoon', 'tegels' => ['mijnwerk']],
-            'werkplaatschef' => ['indeling' => 'gewoon', 'tegels' => ['mijnwerk', 'werkplaatsbord']],
+            'werkplaatschef' => ['indeling' => 'gewoon', 'tegels' => ['mijnwerk', 'werkplaatsbord', 'voorraad', 'planner']],   // + voorraad (Wim 09-12-2026)
             default => ['indeling' => 'dashboard', 'tegels' => $basis],
         };
     }
