@@ -1,0 +1,142 @@
+<?php
+/**
+ * Boels CORE — medewerkerkaarten bijwerken uit het HR-overzicht ("Overzicht medewerkers industrial") — Wim 10-12-2026.
+ *
+ * Waarom geen Import Engine: die herkent eerst op personeelsnummer; de kaarten hebben (meestal) een AUTO-nummer, dus
+ * een nummerkolom koppelen zou 145 dubbele kaarten maken. Dit script herkent op e-mail (anders op naam) en werkt
+ * alleen gericht bij.
+ *
+ * Gebruik (CSV met ;, kop: email;naam;id_gebruiker;persoons_id;leidinggevende;locatie;functie;afdeling):
+ *   proefdraaien:  curl -H "X-Deploy-Key: …" -F csv=@hr.csv "https://databasehub.sorai.nl/__medewerkers.php"
+ *   wegschrijven:  … "__medewerkers.php?apply=1"            (leidinggevende + personeelsnummer)
+ *   extra:         &nr=a  personeelsnummer uit "Id gebruiker/medewerker" i.p.v. "Persoons-id" (standaard)
+ *                  &depot=1  ook de locatie (depot) overnemen als die afwijkt
+ *
+ * Regels:
+ *  - leidinggevende: overgenomen uit het bestand ("Achternaam, Voornaam tussenvoegsel" → "Voornaam tussenvoegsel Achternaam");
+ *  - personeelsnummer: alleen gezet als het huidige nummer leeg of "AUTO-…" is (een ander nummer blijft staan, CONFLICT);
+ *  - functie, area, land, naam: NIET aangeraakt (eigen Nederlandse functies/correcties blijven staan);
+ *  - niemand wordt aangemaakt, gedeactiveerd of verwijderd; het rapport toont wie niet gevonden is en wie ontbreekt.
+ * Wijzigingen lopen via het Employee-model (audit-log).
+ */
+
+require __DIR__ . '/__sleutel.php';
+boels_controleer_sleutel();
+header('Content-Type: text/plain; charset=utf-8');
+@set_time_limit(120);
+
+$root = null;
+foreach ([__DIR__ . '/../laravel_app', __DIR__ . '/..'] as $p) { if (file_exists($p . '/vendor/autoload.php')) { $root = realpath($p); break; } }
+if (! $root) exit("FOUT: Laravel niet gevonden.\n");
+require $root . '/vendor/autoload.php';
+$app = require_once $root . '/bootstrap/app.php';
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+$apply = ($_GET['apply'] ?? '') === '1';
+$nrKolom = ($_GET['nr'] ?? 'b') === 'a' ? 'id_gebruiker' : 'persoons_id';
+$metDepot = ($_GET['depot'] ?? '') === '1';
+
+echo "Boels CORE — medewerkers bijwerken uit HR-overzicht (" . ($apply ? 'WEGSCHRIJVEN' : 'PROEFDRAAIEN, niets wordt gewijzigd') . ")\n";
+echo "Personeelsnummer uit: " . ($nrKolom === 'id_gebruiker' ? 'Id gebruiker/medewerker' : 'Persoons-id') . " · depot overnemen: " . ($metDepot ? 'ja' : 'nee') . "\n" . str_repeat('=', 78) . "\n\n";
+
+if (empty($_FILES['csv']['tmp_name'])) exit("Geen bestand ontvangen (upload-veld 'csv').\n");
+$fh = fopen($_FILES['csv']['tmp_name'], 'r');
+$kop = array_map(fn ($k) => strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $k))), fgetcsv($fh, 0, ';') ?: []);
+$rijen = [];
+while (($r = fgetcsv($fh, 0, ';')) !== false) {
+    if (count($r) < count($kop)) continue;
+    $rij = array_combine($kop, array_map(fn ($v) => trim((string) $v), array_slice($r, 0, count($kop))));
+    if (($rij['email'] ?? '') === '' && ($rij['naam'] ?? '') === '') continue;
+    $rijen[] = $rij;
+}
+fclose($fh);
+echo "Regels in bestand: " . count($rijen) . "\n\n";
+
+$norm = function (string $s): string {
+    $t = array_values(array_filter(explode(' ', strtolower(preg_replace('/[^a-zA-Z ]+/', ' ', \Illuminate\Support\Str::ascii($s))))));
+    sort($t);
+    return implode(' ', $t);
+};
+// "Giessen, Jeroen van der" → "Jeroen van der Giessen"
+$omdraaien = function (string $n): string {
+    if (! str_contains($n, ',')) return trim($n);
+    [$achter, $voor] = array_map('trim', explode(',', $n, 2));
+    return trim($voor . ' ' . $achter);
+};
+
+$medewerkers = \App\Models\Employee::query()->get();
+$opMail = []; $opNaam = [];
+foreach ($medewerkers as $e) {
+    if ($e->email) $opMail[strtolower(trim($e->email))][] = $e;
+    if ($e->name) $opNaam[$norm($e->name)][] = $e;
+}
+
+$stat = ['gevonden_mail' => 0, 'gevonden_naam' => 0, 'niet_gevonden' => 0, 'meerdere' => 0, 'manager_wijzigt' => 0, 'manager_al_goed' => 0,
+    'nr_gezet' => 0, 'nr_al_goed' => 0, 'nr_conflict' => 0, 'depot_wijkt_af' => 0, 'huidig_is_a' => 0, 'huidig_is_b' => 0];
+$nietGevonden = []; $conflicten = []; $depotAfwijkend = []; $gezien = []; $voorbeelden = [];
+
+foreach ($rijen as $rij) {
+    $kand = $opMail[strtolower($rij['email'] ?? '')] ?? [];
+    $via = 'mail';
+    if (! $kand) { $kand = $opNaam[$norm($rij['naam'] ?? '')] ?? []; $via = 'naam'; }
+    if (count($kand) !== 1) {
+        if (! $kand) { $stat['niet_gevonden']++; $nietGevonden[] = $rij; } else { $stat['meerdere']++; $conflicten[] = "MEERDERE KAARTEN: {$rij['naam']} <{$rij['email']}>"; }
+        continue;
+    }
+    $e = $kand[0];
+    $stat[$via === 'mail' ? 'gevonden_mail' : 'gevonden_naam']++;
+    $gezien[$e->id] = true;
+    $wijz = [];
+
+    $huidigNr = (string) $e->employee_number;
+    if ($huidigNr !== '' && $huidigNr === ($rij['id_gebruiker'] ?? null)) $stat['huidig_is_a']++;
+    if ($huidigNr !== '' && $huidigNr === ($rij['persoons_id'] ?? null)) $stat['huidig_is_b']++;
+
+    // Leidinggevende
+    $mgr = $omdraaien($rij['leidinggevende'] ?? '');
+    if ($mgr !== '' && $mgr !== (string) $e->manager) { $wijz['manager'] = $mgr; $stat['manager_wijzigt']++; }
+    elseif ($mgr !== '') { $stat['manager_al_goed']++; }
+
+    // Personeelsnummer: alleen als leeg of AUTO-
+    $nieuwNr = (string) ($rij[$nrKolom] ?? '');
+    if ($nieuwNr !== '') {
+        if ($huidigNr === $nieuwNr) { $stat['nr_al_goed']++; }
+        elseif ($huidigNr === '' || str_starts_with($huidigNr, 'AUTO-')) {
+            $bezet = \App\Models\Employee::where('employee_number', $nieuwNr)->where('id', '!=', $e->id)->first();
+            if ($bezet) { $stat['nr_conflict']++; $conflicten[] = "NUMMER {$nieuwNr} al in gebruik door #{$bezet->id} {$bezet->name} (voor {$e->name})"; }
+            else { $wijz['employee_number'] = $nieuwNr; $stat['nr_gezet']++; }
+        } else { $stat['nr_conflict']++; $conflicten[] = "NUMMER: {$e->name} heeft {$huidigNr}, bestand zegt {$nieuwNr} — blijft staan"; }
+    }
+
+    // Depot (alleen melden, overnemen met &depot=1)
+    $loc = $rij['locatie'] ?? '';
+    if ($loc !== '' && $loc !== (string) $e->depot) {
+        $stat['depot_wijkt_af']++;
+        $depotAfwijkend[] = "{$e->name}: CORE '{$e->depot}' → bestand '{$loc}'";
+        if ($metDepot) $wijz['depot'] = $loc;
+    }
+
+    if ($wijz && count($voorbeelden) < 8) $voorbeelden[] = "#{$e->id} {$e->name}: " . json_encode($wijz, JSON_UNESCAPED_UNICODE);
+    if ($wijz && $apply) {
+        $e->fill($wijz)->save();
+    }
+}
+
+echo "HERKEND: {$stat['gevonden_mail']} op e-mail, {$stat['gevonden_naam']} op naam · niet gevonden: {$stat['niet_gevonden']} · meerdere kaarten: {$stat['meerdere']}\n";
+echo "LEIDINGGEVENDE: {$stat['manager_wijzigt']} " . ($apply ? 'bijgewerkt' : 'te wijzigen') . ", {$stat['manager_al_goed']} al goed\n";
+echo "PERSONEELSNUMMER: {$stat['nr_gezet']} " . ($apply ? 'gezet' : 'te zetten') . ", {$stat['nr_al_goed']} al goed, {$stat['nr_conflict']} conflict\n";
+echo "   (huidig nummer gelijk aan Id gebruiker: {$stat['huidig_is_a']}, gelijk aan Persoons-id: {$stat['huidig_is_b']})\n";
+echo "DEPOT wijkt af: {$stat['depot_wijkt_af']}" . ($metDepot ? ($apply ? ' — overgenomen' : ' — wordt overgenomen') : ' — niet aangeraakt (zet &depot=1)') . "\n\n";
+if ($voorbeelden) echo "Voorbeelden van wijzigingen:\n  " . implode("\n  ", $voorbeelden) . "\n\n";
+if ($depotAfwijkend) echo "Depot afwijkend:\n  " . implode("\n  ", $depotAfwijkend) . "\n\n";
+if ($conflicten) echo "Let op:\n  " . implode("\n  ", $conflicten) . "\n\n";
+if ($nietGevonden) {
+    echo "In het bestand maar GEEN kaart in CORE (nieuw? andere e-mail?):\n";
+    foreach ($nietGevonden as $r) echo "  - {$r['naam']} <{$r['email']}> · {$r['functie']} · {$r['locatie']}\n";
+    echo "\n";
+}
+$ontbreekt = $medewerkers->filter(fn ($e) => $e->active && ! isset($gezien[$e->id]) && ! in_array((string) $e->source_system, ['handmatig', 'telefoonlijst'], true));
+if ($ontbreekt->isNotEmpty()) {
+    echo "Actief in CORE maar NIET in het bestand (uit dienst? andere BU?) — niets mee gedaan:\n";
+    foreach ($ontbreekt->sortBy('name') as $e) echo "  - #{$e->id} {$e->name} <{$e->email}> · {$e->function} · {$e->depot}\n";
+}
