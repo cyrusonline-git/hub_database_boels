@@ -529,14 +529,17 @@ class HireData
             'upload' => ['id' => $u->id, 'moment' => $u->created_at->toDateTimeString(), 'rapportdatum' => $u->rapportdatum?->toDateString()],
             'depots' => HireLine::landelijk()->where('upload_id', $u->id)->distinct()->orderBy('depot')->pluck('depot')->values()->all(),
             'contracten' => HireLine::landelijk()->where('upload_id', $u->id)->distinct()->orderBy('contract_number')->pluck('contract_number')->values()->all(),
-            'inhuur' => $this->inhuurRegels(),   // inhuurartikelen (Inhuurartikel / Inhuur… / Diverse huur) met memo
+            'inhuur' => $this->inhuurRegels(),   // inhuurartikelen (Inhuurartikel / Inhuur…) met memo — geen diverse huur
         ];
     }
 
-    /** Is dit een inhuurartikel? Op omschrijving — NIET op artikelstatus "Inhuur" (= staat in huur). */
+    /**
+     * Is dit een inhuurartikel? Op omschrijving — NIET op artikelstatus "Inhuur" (= staat in huur).
+     * "Diverse huur" / "Several rental" is GEEN inhuur (Wim 10-12-2026) en telt dus niet mee.
+     */
     public static function isInhuurOmschrijving(?string $o): bool
     {
-        return (bool) preg_match('/^\s*(inhuur|diverse huur|several rental)/i', (string) $o);
+        return (bool) preg_match('/^\s*inhuur/i', (string) $o);
     }
 
     /** Inhuurartikelen in de laatste WOW (optioneel van één contract), met de memo (Notes) = wat er is ingehuurd. */
@@ -546,8 +549,8 @@ class HireData
         if (! $u) {
             return [];
         }
-        $q = HireLine::landelijk()->where('upload_id', $u->id)->where(fn ($w) => $w->where('item_description', 'like', 'Inhuur%')
-            ->orWhere('item_description', 'like', 'Diverse huur%')->orWhere('item_description', 'like', 'Several rental%'));
+        // Alleen echte inhuur; "Diverse huur" / "Several rental" is geen inhuur (Wim 10-12-2026)
+        $q = HireLine::landelijk()->where('upload_id', $u->id)->where('item_description', 'like', 'Inhuur%');
         if ($contract) {
             $q->where('contract_number', $contract);
         }
