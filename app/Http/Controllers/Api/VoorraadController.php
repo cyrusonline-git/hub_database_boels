@@ -14,7 +14,8 @@ class VoorraadController extends Controller
 
     public function contracten(Request $r)
     {
-        return ['data' => $this->check->contracten($r->input('depot') ?: null, $r->filled('employee_id') ? (int) $r->input('employee_id') : null)];
+        return ['data' => $this->check->contracten($r->input('depot') ?: null, $r->filled('employee_id') ? (int) $r->input('employee_id') : null,
+            $r->filled('klant') ? (string) $r->input('klant') : null)];
     }
 
     public function contract(Request $r, string $nr)

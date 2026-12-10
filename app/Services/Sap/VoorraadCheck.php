@@ -158,13 +158,19 @@ class VoorraadCheck
     }
 
     /** Contracten (en projecten) van een depot met nog niet toegekende regels, voor de keuzelijst. */
-    public function contracten(?string $depot = null, ?int $employeeId = null): array
+    /** @param  ?string  $klant  klantnummer (Wim 10-12-2026): alleen contracten/offertes van die klant, mét het open materieel */
+    public function contracten(?string $depot = null, ?int $employeeId = null, ?string $klant = null): array
     {
         $rs = SapUpload::laatste('reserveringen');
         if (! $rs) {
             return [];
         }
         $q = ReservationLine::where('upload_id', $rs->id);
+        if ($klant !== null && ($k = ltrim(preg_replace('/\D/', '', $klant), '0')) !== '') {
+            // klantnummers soms met voorloopnullen: op getalwaarde vergelijken
+            $q->whereRaw(\DB::connection()->getDriverName() === 'sqlite' ? "LTRIM(TRIM(customer_number), '0') = ?" : "TRIM(LEADING '0' FROM TRIM(customer_number)) = ?", [$k]);
+            $depot = null;   // een klant kan bij meerdere depots huren
+        }
         if ($depot) {
             $q->where('contract_number', 'like', $depot.'%');
         }
@@ -177,13 +183,18 @@ class VoorraadCheck
         $codeNaam = \App\Models\SapUserCode::with('employee')->get()->mapWithKeys(fn ($c) => [strtoupper($c->code) => $c->employee?->name])->filter();
         $projecten = $this->toegekend()['project'];
         $kop = $regels->keyBy('contract_number');
+        $metMaterieel = $klant !== null;
+        $sub = $metMaterieel ? $this->subgroepVan($open->flatten(1)->pluck('item_number')->unique()->values()->all(), SapUpload::laatste('vloot')) : [];
 
-        return $open->map(function (Collection $g, $nr) use ($kop, $codeNaam, $projecten) {
+        return $open->map(function (Collection $g, $nr) use ($kop, $codeNaam, $projecten, $metMaterieel, $sub) {
             $f = $kop[$nr];
 
             return [
                 'contract_number' => (string) $nr,
                 'project_number' => $projecten[(string) $nr] ?? null,
+                'customer_number' => $f->customer_number,
+                'materieel' => $metMaterieel ? $g->map(fn ($r) => ['artikel' => $r['item_number'], 'subgroep' => $sub[$r['item_number']] ?? $r['item_number'],
+                    'omschrijving' => $r['omschrijving'], 'aantal' => (int) $r['aantal'], 'datum' => $r['datum']])->sortBy('omschrijving')->values()->all() : null,
                 'customer_name' => $f->customer_name,
                 'contract_status' => $f->contract_status,
                 'is_offerte' => self::isOfferte($f->contract_status),
