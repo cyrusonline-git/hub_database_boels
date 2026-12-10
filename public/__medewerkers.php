@@ -14,7 +14,9 @@
  *
  * Regels:
  *  - leidinggevende: overgenomen uit het bestand ("Achternaam, Voornaam tussenvoegsel" → "Voornaam tussenvoegsel Achternaam");
- *  - personeelsnummer: alleen gezet als het huidige nummer leeg of "AUTO-…" is (een ander nummer blijft staan, CONFLICT);
+ *  - personeelsnummer: gezet als het huidige nummer leeg of zelfgemaakt is ("AUTO-…" of niet-numeriek); een ander echt
+ *    nummer blijft staan (CONFLICT);
+ *  - locatie wordt eerst vertaald naar de CORE-depotnaam ("Rotterdam-Europoort; Industrial" → "Rotterdam-Europoort");
  *  - functie, area, land, naam: NIET aangeraakt (eigen Nederlandse functies/correcties blijven staan);
  *  - niemand wordt aangemaakt, gedeactiveerd of verwijderd; het rapport toont wie niet gevonden is en wie ontbreekt.
  * Wijzigingen lopen via het Employee-model (audit-log).
@@ -64,6 +66,21 @@ $omdraaien = function (string $n): string {
     return trim($voor . ' ' . $achter);
 };
 
+// HR-locatie → depotnaam zoals CORE (en de apps) die gebruiken
+$vertaalLocatie = function (string $l): string {
+    $kaart = [
+        'rotterdam-europoort bp' => 'BP Rotterdam-Europoort', 'rotterdam - botlek exxon' => 'Exxon Rotterdam', 'rtd-europoort gunvor' => 'Gunvor Rotterdam -Europoort',
+        'rotterdam-europoort' => 'Rotterdam-Europoort', 'appingedam' => 'Appingedam', 'oude-tonge' => 'Oude-Tonge', 'emmen' => 'Emmen',
+        'geleen - chemelot - safety shop' => 'Geleen - Chemelot - Safety Shop', 'geleen - chemelot' => 'Geleen - Chemelot', 'geleen' => 'Geleen',
+        'antwerpen' => 'Antwerpen', 'moerdijk shell' => 'Shell Moerdijk', 'pernis shell' => 'Shell Pernis',
+    ];
+    $k = strtolower(trim($l));
+    foreach ($kaart as $begin => $naam) {
+        if (str_starts_with($k, $begin)) return $naam;
+    }
+    return trim($l);
+};
+
 $medewerkers = \App\Models\Employee::query()->get();
 $opMail = []; $opNaam = [];
 foreach ($medewerkers as $e) {
@@ -101,15 +118,15 @@ foreach ($rijen as $rij) {
     $nieuwNr = (string) ($rij[$nrKolom] ?? '');
     if ($nieuwNr !== '') {
         if ($huidigNr === $nieuwNr) { $stat['nr_al_goed']++; }
-        elseif ($huidigNr === '' || str_starts_with($huidigNr, 'AUTO-')) {
+        elseif ($huidigNr === '' || str_starts_with($huidigNr, 'AUTO-') || ! preg_match('/^\d+$/', $huidigNr)) {   // zelfgemaakt (AUTO-…, AAAAA) → altijd overschrijven
             $bezet = \App\Models\Employee::where('employee_number', $nieuwNr)->where('id', '!=', $e->id)->first();
             if ($bezet) { $stat['nr_conflict']++; $conflicten[] = "NUMMER {$nieuwNr} al in gebruik door #{$bezet->id} {$bezet->name} (voor {$e->name})"; }
             else { $wijz['employee_number'] = $nieuwNr; $stat['nr_gezet']++; }
         } else { $stat['nr_conflict']++; $conflicten[] = "NUMMER: {$e->name} heeft {$huidigNr}, bestand zegt {$nieuwNr} — blijft staan"; }
     }
 
-    // Depot (alleen melden, overnemen met &depot=1)
-    $loc = $rij['locatie'] ?? '';
+    // Depot (alleen melden, overnemen met &depot=1) — HR-locatie eerst vertalen naar de CORE-depotnaam
+    $loc = $vertaalLocatie($rij['locatie'] ?? '');
     if ($loc !== '' && $loc !== (string) $e->depot) {
         $stat['depot_wijkt_af']++;
         $depotAfwijkend[] = "{$e->name}: CORE '{$e->depot}' → bestand '{$loc}'";
