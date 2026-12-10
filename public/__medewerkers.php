@@ -14,6 +14,8 @@
  *                  &maak=1   kaart aanmaken voor wie in het bestand staat maar niet in CORE (naam, e-mail, nummer,
  *                            leidinggevende, depot + area/land van dat depot, functie vertaald naar het Nederlands,
  *                            business unit Industrial)
+ *                  &deactiveer=1  actieve Industrial-kaarten die NIET in het bestand staan (uit dienst): kaart op inactief
+ *                            en het gekoppelde inlogaccount uitgeschakeld (niets verwijderd; terug te zetten)
  *
  * Regels:
  *  - leidinggevende: overgenomen uit het bestand ("Achternaam, Voornaam tussenvoegsel" → "Voornaam tussenvoegsel Achternaam");
@@ -40,7 +42,8 @@ $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $apply = ($_GET['apply'] ?? '') === '1';
 $nrKolom = ($_GET['nr'] ?? 'b') === 'a' ? 'id_gebruiker' : 'persoons_id';
 $metDepot = ($_GET['depot'] ?? '') === '1';
-$maak = ($_GET['maak'] ?? '') === '1';   // kaarten aanmaken voor wie nog niet in CORE staat
+$maak = ($_GET['maak'] ?? '') === '1';
+$deactiveer = ($_GET['deactiveer'] ?? '') === '1';   // wie niet meer in het bestand staat: kaart inactief + account uit   // kaarten aanmaken voor wie nog niet in CORE staat
 
 echo "Boels CORE — medewerkers bijwerken uit HR-overzicht (" . ($apply ? 'WEGSCHRIJVEN' : 'PROEFDRAAIEN, niets wordt gewijzigd') . ")\n";
 echo "Personeelsnummer uit: " . ($nrKolom === 'id_gebruiker' ? 'Id gebruiker/medewerker' : 'Persoons-id') . " · depot overnemen: " . ($metDepot ? 'ja' : 'nee') . "\n" . str_repeat('=', 78) . "\n\n";
@@ -187,6 +190,19 @@ if ($nietGevonden) {
 }
 $ontbreekt = $medewerkers->filter(fn ($e) => $e->active && ! isset($gezien[$e->id]) && ! in_array((string) $e->source_system, ['handmatig', 'telefoonlijst'], true));
 if ($ontbreekt->isNotEmpty()) {
-    echo "Actief in CORE maar NIET in het bestand (uit dienst? andere BU?) — niets mee gedaan:\n";
-    foreach ($ontbreekt->sortBy('name') as $e) echo "  - #{$e->id} {$e->name} <{$e->email}> · {$e->function} · {$e->depot}\n";
+    echo "Actief in CORE maar NIET in het bestand (uit dienst? andere BU?)" . ($deactiveer ? ':' : ' — niets mee gedaan (zet &deactiveer=1):') . "\n";
+    foreach ($ontbreekt->sortBy('name') as $e) {
+        $accounts = \App\Models\User::where('employee_id', $e->id)->orWhere(fn ($q) => $q->whereNotNull('email')->where('email', $e->email))->get();
+        echo "  - #{$e->id} {$e->name} <{$e->email}> · {$e->function} · {$e->depot}" . ($accounts->isNotEmpty() ? ' · account: ' . $accounts->map(fn ($u) => '#' . $u->id . ' ' . $u->status)->implode(', ') : ' · geen account');
+        if ($deactiveer) {
+            echo $apply ? ' → kaart INACTIEF' . ($accounts->isNotEmpty() ? ', account UIT' : '') : ' → wordt inactief' . ($accounts->isNotEmpty() ? ', account uit' : '');
+            if ($apply) {
+                $e->fill(['active' => false])->save();
+                foreach ($accounts as $u) {
+                    $u->forceFill(['active' => false, 'status' => \App\Models\User::STATUS_DISABLED])->save();
+                }
+            }
+        }
+        echo "\n";
+    }
 }
