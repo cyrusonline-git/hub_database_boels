@@ -37,6 +37,7 @@
                                             · {{ $sg->machines_count }} machine{{ $sg->machines_count === 1 ? '' : 's' }}
                                             @if($sg->specifications) · <span class="text-success">{{ count($sg->specifications) }} specs</span>@endif
                                         </small>
+                                        @include('articles._afkoop_kort', ['p' => $afkoop[(string) $sg->subgroup_number] ?? null])
                                     </div>
                                     <i class="bi bi-chevron-right text-muted"></i>
                                 </div>
@@ -60,6 +61,7 @@
                             <i class="bi bi-gear-wide-connected text-boels"></i>
                             <span class="fw-bold">{{ $m->machine_number }}</span>
                             <span class="flex-grow-1 text-muted">{{ $m->description }}</span>
+                            @include('articles._afkoop_kort', ['p' => $afkoop[(string) $m->subgroup?->subgroup_number] ?? null])
                             @if($m->subgroup?->specifications)<span class="badge bg-success">specs</span>@endif
                             <i class="bi bi-chevron-right text-muted"></i>
                         </a>

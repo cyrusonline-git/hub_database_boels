@@ -39,7 +39,13 @@ class ArticleController extends Controller
                 ->paginate(25)->withQueryString();
         }
 
-        return view('articles.index', compact('q', 'subgroups', 'machines'));
+        // Afkoopprijs per subgroep voor de zoekresultaten (Wim 11-12-2026)
+        $nrs = $subgroups->pluck('subgroup_number')
+            ->merge($machines ? collect($machines->items())->map(fn ($m) => $m->subgroup?->subgroup_number) : [])
+            ->filter()->map(fn ($n) => (string) $n)->unique()->values();
+        $afkoop = $nrs->isEmpty() ? collect() : \App\Models\BuyoutPrice::whereIn('subgroup', $nrs)->get()->keyBy(fn ($p) => (string) $p->subgroup);
+
+        return view('articles.index', compact('q', 'subgroups', 'machines', 'afkoop'));
     }
 
     /** Eén uniek materieelnummer — specs via zijn subgroep */
