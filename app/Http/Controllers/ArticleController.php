@@ -51,6 +51,7 @@ class ArticleController extends Controller
             'machine' => $machine,
             'subgroup' => $machine->subgroup,
             'inHuur' => app(\App\Services\Sap\KlantContext::class)->voorMachine($machine->machine_number),
+            'afkoop' => \App\Models\BuyoutPrice::voorNummer($machine->machine_number, $machine->subgroup?->subgroup_number),
         ]);
     }
 
@@ -63,6 +64,8 @@ class ArticleController extends Controller
             ->orderBy('machine_number')
             ->paginate(50)->withQueryString();
 
-        return view('articles.subgroup', compact('subgroup', 'machines'));
+        $afkoop = \App\Models\BuyoutPrice::voorNummer($subgroup->subgroup_number, $subgroup->subgroup_number);
+
+        return view('articles.subgroup', compact('subgroup', 'machines', 'afkoop'));
     }
 }

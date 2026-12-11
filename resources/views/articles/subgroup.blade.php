@@ -25,6 +25,7 @@
         </div>
 
         <div class="col-lg-5">
+            @include('articles._afkoop', ['afkoop' => $afkoop ?? []])
             <div class="card shadow-sm mb-3">
                 <div class="card-header fw-bold">
                     Artikelnummers <span class="badge bg-secondary">{{ $machines->total() }}</span>
