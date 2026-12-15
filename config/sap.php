@@ -21,6 +21,7 @@ return [
     'wow_standaard_depot' => env('SAP_WOW_DEPOT', '759'),
 
     // Na elke WOW-upload een POST naar deze adressen (komma-gescheiden); de app haalt daarna zelf de data op.
+    'planner_webhooks' => env('SAP_PLANNER_WEBHOOKS', 'https://planning.sorai.nl/api/core-sync.php'),
     'wow_webhooks' => env('SAP_WOW_WEBHOOKS', 'https://inhuur.sorai.nl/hook/wow-bijgewerkt'),
 
     // Hoeveel uploads per bestandssoort de REGELS bewaard blijven (de upload-rij met
