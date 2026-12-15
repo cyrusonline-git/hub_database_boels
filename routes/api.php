@@ -97,6 +97,11 @@ Route::middleware('intern')->group(function () {
     });
 
     // Afkoopprijs bij een machine- of subgroepnummer (schade-app: total loss of repareren?). Zelfde IP-guard.
+    // Aankomende leveringen uit 3.4 / 8.A / WOW voor de transportplanner (Wim 15-12-2026). ?vanaf=Y-m-d&dagen=14
+    Route::get('/internal/leveringen', function (Request $request) {
+        return app(\App\Services\Sap\Leveringen::class)->lijst($request->input('vanaf'), (int) $request->input('dagen', 14));
+    });
+
     Route::get('/internal/afkoopprijs', function (Request $request) {
 
         return \App\Models\BuyoutPrice::voorNummer($request->input('nummer'), $request->input('subgroep'));
