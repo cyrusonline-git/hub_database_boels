@@ -97,6 +97,25 @@ Route::middleware('intern')->group(function () {
     });
 
     // Afkoopprijs bij een machine- of subgroepnummer (schade-app: total loss of repareren?). Zelfde IP-guard.
+    // Pickstand van één contract (zelfde als de dashboard-app) voor de transportplanner (Wim 15-12-2026)
+    Route::get('/internal/pickstand/{nr}', function (string $nr) {
+        $nr = preg_replace('/\D/', '', $nr);
+        $o = $nr !== '' ? app(\App\Services\Sap\PlanningOverzicht::class)->order($nr) : null;
+        if (! $o) {
+            return response()->json(['gevonden' => false]);
+        }
+        $r = $o['order'];
+        $u = \App\Models\SapUpload::laatste('planning');
+
+        return [
+            'gevonden' => true, 'picked' => $r->picked, 'total' => $r->total, 'pick_status' => $r->pick_status, 'nog_te_picken' => $r->nog_te_picken,
+            'leverdatum' => $r->delivery_date, 'stand' => $u?->created_at?->toDateTimeString(),
+            'regels' => collect($o['regels'])->map(fn ($x) => ['nummer' => $x['item_number'] ?? null, 'omschrijving' => $x['item_description'] ?? null,
+                'aantal' => (float) ($x['qty'] ?? 0), 'al_in_huur' => (float) ($x['al_in_huur'] ?? 0), 'te_leveren' => (float) ($x['te_leveren'] ?? 0),
+                'niet_pickbaar' => (bool) ($x['niet_pickbaar'] ?? false)])->values(),
+        ];
+    });
+
     // Aankomende leveringen uit 3.4 / 8.A / WOW voor de transportplanner (Wim 15-12-2026). ?vanaf=Y-m-d&dagen=14
     Route::get('/internal/leveringen', function (Request $request) {
         return app(\App\Services\Sap\Leveringen::class)->lijst($request->input('vanaf'), (int) $request->input('dagen', 14));
