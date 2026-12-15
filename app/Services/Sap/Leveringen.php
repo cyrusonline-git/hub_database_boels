@@ -79,6 +79,16 @@ class Leveringen
                 $lev[$k]['project'] = $l['project'] ?: $w->project_number;
             }
         }
+        // Projectomschrijving uit de WOW (via het projectnummer; ook voor contracten die nog niet in huur staan)
+        if ($wow && $lev) {
+            $projecten = array_values(array_unique(array_filter(array_column($lev, 'project'))));
+            $oms = $projecten ? DB::table('hire_lines')->where('upload_id', $wow->id)->whereIn('project_number', $projecten)
+                ->whereNotNull('project_description')->where('project_description', '<>', '')
+                ->select('project_number', 'project_description')->get()->groupBy('project_number')->map(fn ($g) => $g->first()->project_description) : collect();
+            foreach ($lev as $k => $l) {
+                $lev[$k]['project_omschrijving'] = $l['project'] ? ($oms[$l['project']] ?? null) : null;
+            }
+        }
         foreach ($lev as &$l) {
             $tekst = mb_strtolower(implode(' ', array_filter([$l['naam'], $l['straat'], $l['wow_naam'] ?? null, $l['wow_straat'] ?? null, $l['plaats_levering']])));
             $l['afhaal'] = str_contains($tekst, 'afhaal') || str_contains($tekst, 'afgehaald');
