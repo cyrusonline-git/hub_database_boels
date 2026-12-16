@@ -97,6 +97,11 @@ Route::middleware('intern')->group(function () {
     });
 
     // Afkoopprijs bij een machine- of subgroepnummer (schade-app: total loss of repareren?). Zelfde IP-guard.
+    // Offertes uit 3.4 voor de offerte-tool (nabellen/scoren binnendienst), Wim 16-12-2026. POST nummers[] voor de status van bekende offertes.
+    Route::match(['get', 'post'], '/internal/offertes', function (Request $request) {
+        return app(\App\Services\Sap\Offertes::class)->overzicht('759', (array) $request->input('nummers', []));
+    });
+
     // Pickstand van één contract (zelfde als de dashboard-app) voor de transportplanner (Wim 15-12-2026)
     Route::get('/internal/pickstand/{nr}', function (string $nr) {
         $nr = preg_replace('/\D/', '', $nr);
