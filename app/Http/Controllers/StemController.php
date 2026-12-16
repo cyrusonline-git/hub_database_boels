@@ -72,6 +72,8 @@ class StemController extends Controller
                 $st = $vl ? ($vl->samenvatting['per_depot'][config('sap.depot') ?: '759'] ?? []) : [];
                 if ($st) {
                     $tot = array_sum($st);
+                    // Zonder machines die al aan een contract hangen (Wim 16-12-2026)
+                    $st['beschikbaar'] = max(0, (int) ($st['beschikbaar'] ?? 0) - (int) (app(\App\Services\Sap\VlootData::class)->gekoppeld()['depot'][config('sap.depot') ?: '759'] ?? 0));
                     $uit['vloot'] = ['totaal' => $tot, 'verhuurd' => (int) ($st['verhuurd'] ?? 0), 'beschikbaar' => (int) ($st['beschikbaar'] ?? 0), 'onderhoud' => (int) ($st['onderhoud'] ?? 0),
                         'reparatie' => (int) ($st['reparatie'] ?? 0), 'onderweg' => (int) ($st['onderweg'] ?? 0), 'bezetting' => $tot ? round(100 * ($st['verhuurd'] ?? 0) / $tot) : 0];
                 }

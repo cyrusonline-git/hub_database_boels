@@ -16,6 +16,50 @@ class VlootData
         return SapUpload::laatste('vloot');
     }
 
+    private ?array $gekoppeldCache = null;
+
+    /**
+     * Machines met status "Beschikbaar" in de vlootexport die al als uniek nummer aan een contract hangen (3.4 TYPE
+     * "Verhuur", nog niet geleverd): in InspHire NIET beschikbaar (Wim 16-12-2026, luchtslang 86581: 83 → 19).
+     * @return array{per: array<string, array<string, int>>, depot: array<string, int>, groep: array<string, int>, totaal: int}
+     */
+    public function gekoppeld(): array
+    {
+        if ($this->gekoppeldCache !== null) {
+            return $this->gekoppeldCache;
+        }
+        $leeg = ['per' => [], 'depot' => [], 'groep' => [], 'totaal' => 0];
+        $vl = $this->laatste();
+        if (! $vl) {
+            return $this->gekoppeldCache = $leeg;
+        }
+        $vast = array_keys(app(VoorraadCheck::class)->vastAanContract());
+        $uit = $leeg;
+        foreach (array_chunk($vast, 500) as $deel) {
+            foreach (FleetItem::where('upload_id', $vl->id)->where('status_key', 'beschikbaar')->whereIn('item_number', $deel)
+                ->selectRaw('depot, group_code, COUNT(*) AS n')->groupBy('depot', 'group_code')->get() as $r) {
+                $d = (string) $r->depot;
+                $g = (string) $r->group_code;
+                $uit['per'][$d][$g] = ($uit['per'][$d][$g] ?? 0) + (int) $r->n;
+                $uit['depot'][$d] = ($uit['depot'][$d] ?? 0) + (int) $r->n;
+                $uit['groep'][$g] = ($uit['groep'][$g] ?? 0) + (int) $r->n;
+                $uit['totaal'] += (int) $r->n;
+            }
+        }
+
+        return $this->gekoppeldCache = $uit;
+    }
+
+    /** Aantallen corrigeren: n van 'beschikbaar' naar 'gekoppeld' (totaal blijft gelijk). */
+    private static function verschuif(array $st, int $n): array
+    {
+        $n = min($n, (int) ($st['beschikbaar'] ?? 0));
+        $st['beschikbaar'] = (int) ($st['beschikbaar'] ?? 0) - $n;
+        $st['gekoppeld'] = (int) ($st['gekoppeld'] ?? 0) + $n;
+
+        return $st;
+    }
+
     /** Totalen, per depot, trend (alle bewaarde samenvattingen) en desgewenst subgroepen van één depot. */
     public function stand(?string $depot = null, int $dagen = 30): array
     {
@@ -25,25 +69,32 @@ class VlootData
         }
         $depots = app(VoorraadCheck::class)->depots();
         $s = $vl->samenvatting ?? [];
-        $perDepot = collect($s['per_depot'] ?? [])->map(function ($st, $d) use ($depots) {
+        $gk = $this->gekoppeld();
+        $perDepot = collect($s['per_depot'] ?? [])->map(function ($st, $d) use ($depots, $gk) {
             $tot = array_sum($st);
+            $st = self::verschuif($st, $gk['depot'][(string) $d] ?? 0);
 
             return ['depot' => (string) $d, 'naam' => $depots[$d]['naam'] ?? null, 'area' => $depots[$d]['area'] ?? null, 'totaal' => $tot, 'statussen' => $st + array_fill_keys(array_keys(FleetItem::STATUSSEN), 0), 'bezetting' => $tot ? round(100 * ($st['verhuurd'] ?? 0) / $tot, 1) : 0];
         })->sortByDesc('totaal')->values();
 
         $trend = SapUpload::where('soort', 'vloot')->where('created_at', '>=', now()->subDays($dagen))->orderBy('id')->get()
-            ->map(function ($u) use ($depot) {
+            ->map(function ($u) use ($depot, $vl, $gk) {
                 $st = $depot ? ($u->samenvatting['per_depot'][$depot] ?? []) : array_intersect_key($u->samenvatting ?? [], FleetItem::STATUSSEN);
                 $tot = array_sum($st);
+                if ($u->id === $vl->id) {
+                    $st = self::verschuif($st, $depot ? ($gk['depot'][$depot] ?? 0) : $gk['totaal']);
+                }
 
                 return ['moment' => $u->created_at->toDateTimeString(), 'totaal' => $tot, 'verhuurd' => $st['verhuurd'] ?? 0, 'beschikbaar' => $st['beschikbaar'] ?? 0, 'onderhoud' => $st['onderhoud'] ?? 0, 'reparatie' => $st['reparatie'] ?? 0, 'onderweg' => $st['onderweg'] ?? 0, 'bezetting' => $tot ? round(100 * ($st['verhuurd'] ?? 0) / $tot, 1) : 0];
             })->filter(fn ($t) => $t['totaal'] > 0)->values();
 
         $totalen = array_intersect_key($s, FleetItem::STATUSSEN);
         $tot = array_sum($totalen);
+        $totalen = self::verschuif($totalen, $gk['totaal']);
         if ($depot) {
             $totalen = ($s['per_depot'][$depot] ?? []) + array_fill_keys(array_keys(FleetItem::STATUSSEN), 0);
             $tot = array_sum($totalen);
+            $totalen = self::verschuif($totalen, $gk['depot'][$depot] ?? 0);
         }
 
         return [
@@ -82,6 +133,12 @@ class VlootData
             $rijen[$g] ??= ['subgroep' => $g, 'omschrijving' => $r->oms, 'totaal' => 0] + array_fill_keys(array_keys(FleetItem::STATUSSEN), 0);
             $rijen[$g][$r->status_key] += (int) $r->n;
             $rijen[$g]['totaal'] += (int) $r->n;
+        }
+
+        $gk = $this->gekoppeld();
+        foreach ($rijen as $g => $r) {
+            $n = $depot ? ($gk['per'][$depot][$g] ?? 0) : ($gk['groep'][$g] ?? 0);
+            $rijen[$g] = self::verschuif($r, $n);
         }
 
         return collect($rijen)->map(fn ($r) => $r + ['bezetting' => $r['totaal'] ? round(100 * $r['verhuurd'] / $r['totaal'], 1) : 0])
@@ -186,6 +243,11 @@ class VlootData
             $per[$d][$r->status_key] += (int) $r->n;
             $per[$d]['totaal'] += (int) $r->n;
             $oms ??= $r->oms;
+        }
+
+        $gk = $this->gekoppeld();
+        foreach ($per as $d => $r) {
+            $per[$d] = self::verschuif($r, $gk['per'][$d][$groep] ?? 0);
         }
 
         return ['subgroep' => $groep, 'omschrijving' => $oms, 'depots' => collect($per)->sortByDesc('beschikbaar')->values()->all()];
