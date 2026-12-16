@@ -136,6 +136,11 @@ Route::middleware('intern')->group(function () {
         return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
     });
 
+    // Depottransfer (8.7) voor het aanvraagformulier van de transportplanner (Wim 16-12-2026)
+    Route::get('/internal/transfer/{nr}', function (string $nr) {
+        return app(\App\Services\Sap\Leveringen::class)->transfer($nr);
+    });
+
     // Eén contract voor het aanvraagformulier van de transportplanner (Wim 16-12-2026)
     Route::get('/internal/contract/{nr}', function (string $nr) {
         return app(\App\Services\Sap\Leveringen::class)->contract($nr);

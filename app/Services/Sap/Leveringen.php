@@ -173,6 +173,38 @@ class Leveringen
         return $uit;
     }
 
+    /**
+     * Depottransfer uit de 8.7 (Wim 16-12-2026): van/naar depot, datum, referentie, pickstand. De artikelen van een
+     * transfer staan in geen enkele export (3.4/8.A/WOW) — die vult de planner zelf in.
+     */
+    public function transfer(string $nr): array
+    {
+        $nr = preg_replace('/\D/', '', $nr);
+        $p = SapUpload::laatste('planning');
+        $o = $p && $nr !== '' ? DB::table('planning_orders')->where('upload_id', $p->id)->where('order_number', $nr)->first() : null;
+        if (! $o) {
+            return ['gevonden' => false, 'nummer' => $nr];
+        }
+        $splits = function (?string $s): array {   // "Industrial Shell Pernis/774" → ['Shell Pernis', '774']
+            $s = trim((string) $s);
+            $nr = preg_match('~/(\d{3,4})\s*$~', $s, $m) ? $m[1] : null;
+            $naam = trim(preg_replace(['~/\d{3,4}\s*$~', '~^Industrial\s+~i'], '', $s));
+            return [$naam, $nr];
+        };
+        [$anderNaam, $anderNr] = $splits($o->customer_name);
+        $eigenNaam = trim(preg_replace('~^Industrial\s+~i', '', (string) $o->hiring_depot));
+        $uitgaand = $o->soort === 'transfer_uit';
+
+        return [
+            'gevonden' => true, 'nummer' => $nr, 'richting' => $uitgaand ? 'uit' : 'in', 'type' => $o->type_raw,
+            'van' => $uitgaand ? ['naam' => $eigenNaam, 'nummer' => (string) $o->depot] : ['naam' => $eigenNaam, 'nummer' => null],
+            'naar' => $uitgaand ? ['naam' => $anderNaam, 'nummer' => $anderNr] : ['naam' => $anderNaam, 'nummer' => $anderNr ?: (string) $o->depot],
+            'datum' => $o->delivery_date ? substr((string) $o->delivery_date, 0, 10) : null,
+            'referentie' => $o->reference, 'memo' => $o->del_memo, 'picked' => (float) $o->picked, 'total' => (float) $o->total,
+            'status' => $o->contract_status, 'stand' => $p->created_at?->toDateTimeString(),
+        ];
+    }
+
     private function nieuw($contract, $datum, $klantnr, $klantnaam): array
     {
         return ['contract' => (string) $contract, 'datum' => $datum, 'tijd' => null, 'klantnummer' => (string) $klantnr, 'klantnaam' => (string) $klantnaam,
