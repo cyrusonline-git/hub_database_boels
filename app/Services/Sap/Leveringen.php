@@ -197,8 +197,9 @@ class Leveringen
 
         return [
             'gevonden' => true, 'nummer' => $nr, 'richting' => $uitgaand ? 'uit' : 'in', 'type' => $o->type_raw,
-            'van' => $uitgaand ? ['naam' => $eigenNaam, 'nummer' => (string) $o->depot] : ['naam' => $eigenNaam, 'nummer' => null],
-            'naar' => $uitgaand ? ['naam' => $anderNaam, 'nummer' => $anderNr] : ['naam' => $anderNaam, 'nummer' => $anderNr ?: (string) $o->depot],
+            // Uitgaand: van ons depot naar het andere; inkomend: van het andere depot naar ons
+            'van' => $uitgaand ? ['naam' => $eigenNaam, 'nummer' => (string) $o->depot] : ['naam' => $anderNaam, 'nummer' => $anderNr],
+            'naar' => $uitgaand ? ['naam' => $anderNaam, 'nummer' => $anderNr] : ['naam' => $eigenNaam, 'nummer' => (string) $o->depot],
             'datum' => $o->delivery_date ? substr((string) $o->delivery_date, 0, 10) : null,
             'referentie' => $o->reference, 'memo' => $o->del_memo, 'picked' => (float) $o->picked, 'total' => (float) $o->total,
             'status' => $o->contract_status, 'stand' => $p->created_at?->toDateTimeString(),
