@@ -355,6 +355,13 @@ class VoorraadCheck
                 continue;
             }
             $d = $r['datum'];
+            // Toegekend in 8.A (Wim 16-12-2026): InspHire houdt die machines nu al vast voor dat contract, ongeacht de
+            // leverdatum (bijv. Shell: 107 luchtslangen toegekend tegen 83 beschikbaar) → altijd aftrekken, ook buiten de horizon.
+            $isToegekend = ! $r['offerte'] && isset($toeg['per'][(string) $r['contract_number']][(string) $r['item_number']]);
+            if ($isToegekend) {
+                $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => false, 'toegekend' => true];
+                continue;
+            }
             if ($r['offerte'] ? ! ($metOffertes && $d && $d >= $vandaag && $d <= $tot) : ($d && $d > $tot)) {
                 continue;   // offertes alleen binnen de horizon; contracten t/m de horizon (ook achterstallige)
             }
@@ -367,7 +374,7 @@ class VoorraadCheck
             if (! $eerder) {
                 continue;
             }
-            $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => $r['offerte']];
+            $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => $r['offerte'], 'toegekend' => false];
         }
 
         $rijen = [];
@@ -524,6 +531,17 @@ class VoorraadCheck
                     ->selectRaw('group_code, status_key, COUNT(*) AS n')->groupBy('group_code', 'status_key')->get() as $r) {
                     $voorraad[(string) $r->group_code][$r->status_key] = (int) $r->n;
                 }
+            }
+        }
+        // Toegekend in 8.A maar buiten de horizon (Wim 16-12-2026): die machines houdt InspHire al vast → eerst van beschikbaar af
+        $toeg = $this->toegekend()['per'];
+        foreach ($this->openRegels($regels) as $r) {
+            if ($r['offerte'] || ! isset($toeg[(string) $r['contract_number']][(string) $r['item_number']]) || ! $r['datum'] || $r['datum'] <= $tot) {
+                continue;
+            }
+            $g = (string) ($sub[$r['item_number']] ?? $this->subgroepVan([$r['item_number']], $vl)[$r['item_number']] ?? $r['item_number']);
+            if (isset($voorraad[$g]['beschikbaar'])) {
+                $voorraad[$g]['beschikbaar'] = max(0, $voorraad[$g]['beschikbaar'] - (int) $r['aantal']);
             }
         }
         $start = $voorraad;
