@@ -132,6 +132,27 @@ Route::middleware('intern')->group(function () {
         foreach ($rijen as $r) {
             $uit[$r->order_number] = ['status' => $r->pick_status, 'picked' => $r->picked !== null ? (float) $r->picked : null, 'total' => $r->total !== null ? (float) $r->total : null];
         }
+        // Geen 8.7-order (pickstand onbekend): uit de 3.4 afleiden — TYPE "Verhuur" = machine toegekend (gepickt), "Groep" = nog niet
+        $open = array_values(array_filter($nrs, fn ($n) => ! isset($uit[$n]) || $uit[$n]['status'] === 'onbekend'));
+        $r34 = $open ? \App\Models\SapUpload::laatste('reserveringen') : null;
+        if ($r34) {
+            $tel = [];
+            foreach (\App\Models\ReservationLine::where('upload_id', $r34->id)->whereIn('contract_number', $open)->get(['contract_number', 'type', 'qty', 'item_number', 'item_description']) as $l) {
+                if (\App\Services\Sap\PlanningOverzicht::isNietPickbaar($l->item_description, $l->item_number, $l->type)) {
+                    continue;
+                }
+                $t = mb_strtolower(trim((string) $l->type));
+                if (! in_array($t, ['verhuur', 'groep'], true)) {
+                    continue;
+                }
+                $q = max(1.0, (float) $l->qty);
+                $tel[$l->contract_number]['total'] = ($tel[$l->contract_number]['total'] ?? 0) + $q;
+                $tel[$l->contract_number]['picked'] = ($tel[$l->contract_number]['picked'] ?? 0) + ($t === 'verhuur' ? $q : 0);
+            }
+            foreach ($tel as $nr => $x) {
+                $uit[$nr] = ['status' => $x['picked'] >= $x['total'] ? 'volledig' : ($x['picked'] > 0 ? 'deels' : 'niets'), 'picked' => $x['picked'], 'total' => $x['total'], 'bron' => '3.4'];
+            }
+        }
 
         return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
     });
