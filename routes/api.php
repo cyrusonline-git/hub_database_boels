@@ -121,6 +121,11 @@ Route::middleware('intern')->group(function () {
         ];
     });
 
+    // Eén contract voor het aanvraagformulier van de transportplanner (Wim 16-12-2026)
+    Route::get('/internal/contract/{nr}', function (string $nr) {
+        return app(\App\Services\Sap\Leveringen::class)->contract($nr);
+    });
+
     // Aankomende leveringen uit 3.4 / 8.A / WOW voor de transportplanner (Wim 15-12-2026). ?vanaf=Y-m-d&dagen=14
     Route::get('/internal/leveringen', function (Request $request) {
         return app(\App\Services\Sap\Leveringen::class)->lijst($request->input('vanaf'), (int) $request->input('dagen', 14));

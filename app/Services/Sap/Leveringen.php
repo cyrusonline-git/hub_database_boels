@@ -103,6 +103,76 @@ class Leveringen
             'leveringen' => array_values($lev)];
     }
 
+    /**
+     * Eén contract voor het aanvraagformulier van de transportplanner (Wim 16-12-2026): klant, besteller, referentie,
+     * adres, leverdatum/-tijd, project en artikelen — uit 3.4 (te leveren regels), 8.A (tijd/project) en de WOW (in huur).
+     */
+    public function contract(string $nr): array
+    {
+        $nr = preg_replace('/\D/', '', $nr);
+        $res = SapUpload::laatste('reserveringen');
+        $plan = SapUpload::laatste('planning_regels');
+        $wow = SapUpload::laatste('wow');
+        $uit = ['gevonden' => false, 'contract' => $nr, 'klantnummer' => null, 'klantnaam' => null, 'besteld_door' => null, 'referentie' => null,
+            'aflevernaam' => null, 'straat' => null, 'postcode' => null, 'plaats' => null, 'leverdatum' => null, 'tijd' => null,
+            'project' => null, 'project_omschrijving' => null, 'offerte' => false, 'artikelen' => [], 'in_huur' => [], 'bron' => []];
+        if ($nr === '') return $uit;
+
+        $regels = $res ? DB::table('reservation_lines')->where('upload_id', $res->id)->where('contract_number', $nr)->get() : collect();
+        foreach ($regels as $r) {
+            $uit['bron']['3.4'] = true;
+            $uit['klantnummer'] ??= (string) $r->customer_number;
+            $uit['klantnaam'] ??= (string) $r->customer_name;
+            $uit['besteld_door'] ??= $r->ordered_by;
+            $uit['referentie'] ??= $r->customer_reference;
+            $uit['aflevernaam'] ??= $r->delivery_name;
+            $uit['straat'] ??= $r->street;
+            $uit['plaats'] ??= $r->city;
+            $uit['offerte'] = $uit['offerte'] || mb_strtolower((string) $r->contract_status) === 'offerte';
+            $d = substr((string) ($r->item_delivery_date ?? $r->delivery_date), 0, 10) ?: null;
+            if ($d && $d >= now()->toDateString() && (! $uit['leverdatum'] || $d < $uit['leverdatum'])) $uit['leverdatum'] = $d;
+            $uit['artikelen'][] = ['nummer' => (string) $r->item_number, 'omschrijving' => $r->item_description, 'aantal' => (float) $r->qty, 'type' => $r->type, 'datum' => $d];
+        }
+        if (! $uit['leverdatum']) {
+            $uit['leverdatum'] = collect($uit['artikelen'])->pluck('datum')->filter()->max();
+        }
+        if ($plan) {
+            foreach (DB::table('planning_lines')->where('upload_id', $plan->id)->where('contract_number', $nr)->get() as $p) {
+                $uit['bron']['8.A'] = true;
+                $uit['project'] ??= $p->project_number;
+                $uit['tijd'] ??= $p->delivery_time ? substr((string) $p->delivery_time, 0, 5) : null;
+                $uit['referentie'] ??= $p->their_ref;
+                $uit['klantnummer'] ??= (string) $p->customer_number;
+                $uit['klantnaam'] ??= (string) $p->customer_name;
+            }
+        }
+        if ($wow) {
+            foreach (DB::table('hire_lines')->where('upload_id', $wow->id)->where('contract_number', $nr)->get() as $h) {
+                $uit['bron']['WOW'] = true;
+                $uit['klantnummer'] ??= (string) $h->customer_number;
+                $uit['klantnaam'] ??= (string) $h->customer_name;
+                $uit['project'] ??= $h->project_number;
+                $uit['project_omschrijving'] ??= $h->project_description;
+                $uit['referentie'] ??= $h->your_reference;
+                if (! $uit['straat'] && $h->delivery_address) {
+                    $delen = array_values(array_filter(array_map('trim', explode(',', (string) $h->delivery_address)), fn ($x) => $x !== '' && ! preg_match('/^(nederland|netherlands|nl)$/i', $x)));
+                    $uit['aflevernaam'] ??= $h->delivery_name;
+                    $uit['straat'] = $delen[0] ?? null;
+                    $uit['plaats'] = $uit['plaats'] ?: (count($delen) > 1 ? end($delen) : null);
+                }
+                $uit['postcode'] ??= $h->delivery_postal_code;
+                $uit['in_huur'][] = ['nummer' => (string) $h->item_number, 'omschrijving' => $h->item_description, 'aantal' => (float) $h->qty_out];
+            }
+        }
+        if ($uit['project'] && ! $uit['project_omschrijving'] && $wow) {
+            $uit['project_omschrijving'] = DB::table('hire_lines')->where('upload_id', $wow->id)->where('project_number', $uit['project'])->whereNotNull('project_description')->value('project_description');
+        }
+        $uit['bron'] = array_keys($uit['bron']);
+        $uit['gevonden'] = (bool) $uit['bron'];
+
+        return $uit;
+    }
+
     private function nieuw($contract, $datum, $klantnr, $klantnaam): array
     {
         return ['contract' => (string) $contract, 'datum' => $datum, 'tijd' => null, 'klantnummer' => (string) $klantnr, 'klantnaam' => (string) $klantnaam,
