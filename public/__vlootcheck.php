@@ -34,6 +34,29 @@ foreach ($groepen as $g) {
     $vb = DB::table('fleet_items')->where('upload_id', $vl->id)->where('group_code', $g->group_code)->where('depot', '759')->limit(3)->get();
     foreach ($vb as $v) echo '  voorbeeld: ' . json_encode($v, JSON_UNESCAPED_UNICODE) . "\n";
 }
+// Kruiscontrole per machinenummer (Wim 16-12-2026): "Beschikbaar" op 759 tegen WOW / 3.4 / 0.05 / 8.A
+if (($_GET['kruis'] ?? '') === '1' && $groepen->count()) {
+    $g = (string) $groepen->first()->group_code;
+    $items = DB::table('fleet_items')->where('upload_id', $vl->id)->where('group_code', $g)->where('depot', '759')->where('status_key', 'beschikbaar')->get(['item_number', 'item_description']);
+    $nrs = $items->pluck('item_number')->map(fn ($x) => (string) $x)->all();
+    $wow = \App\Models\SapUpload::laatste('wow'); $res0 = \App\Models\SapUpload::laatste('reserveringen'); $gi = \App\Models\SapUpload::laatste('goederen_in'); $pr = \App\Models\SapUpload::laatste('planning_regels');
+    $inWow = $wow ? DB::table('hire_lines')->where('upload_id', $wow->id)->whereIn('item_number', $nrs)->get(['item_number', 'contract_number', 'status'])->keyBy('item_number') : collect();
+    $in34 = $res0 ? DB::table('reservation_lines')->where('upload_id', $res0->id)->whereIn('item_number', $nrs)->get(['item_number', 'contract_number', 'type', 'contract_status'])->keyBy('item_number') : collect();
+    $inGi = $gi ? DB::table('goods_in_lines')->where('upload_id', $gi->id)->whereIn('item_number', $nrs)->get(['item_number', 'contract_number'])->keyBy('item_number') : collect();
+    $in8a = $pr ? DB::table('planning_lines')->where('upload_id', $pr->id)->whereIn('item_number', $nrs)->get(['item_number', 'contract_number', 'item_status'])->keyBy('item_number') : collect();
+    echo "\nKRUISCONTROLE subgroep $g: " . count($nrs) . " machines 'Beschikbaar' op 759\n";
+    $tel = ['WOW (in huur)' => 0, '3.4 (aan contract)' => 0, '0.05 (nog af te melden)' => 0, '8.A (toegekend)' => 0, 'nergens' => 0];
+    foreach ($items->sortBy('item_description') as $it) {
+        $n = (string) $it->item_number; $waar = [];
+        if ($w = $inWow->get($n)) { $waar[] = 'WOW ' . $w->contract_number . ' ' . $w->status; $tel['WOW (in huur)']++; }
+        if ($r = $in34->get($n)) { $waar[] = '3.4 ' . $r->contract_number . ' ' . $r->type; $tel['3.4 (aan contract)']++; }
+        if ($x = $inGi->get($n)) { $waar[] = '0.05 ' . $x->contract_number; $tel['0.05 (nog af te melden)']++; }
+        if ($p = $in8a->get($n)) { $waar[] = '8.A ' . $p->contract_number . ' ' . $p->item_status; $tel['8.A (toegekend)']++; }
+        if (!$waar) $tel['nergens']++;
+        echo '  ' . str_pad($n, 12) . str_pad(mb_substr($it->item_description, 0, 38), 39) . ($waar ? implode(' | ', $waar) : '-') . "\n";
+    }
+    echo "  Samenvatting: " . json_encode($tel, JSON_UNESCAPED_UNICODE) . "\n";
+}
 $res = \App\Models\SapUpload::laatste('reserveringen');
 if ($res && $groepen->count()) {
     $codes = $groepen->pluck('group_code')->all();
