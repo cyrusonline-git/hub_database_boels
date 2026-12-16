@@ -33,6 +33,58 @@ class VoorraadCheck
 
     private ?array $uitstaandCache = null;
 
+    private ?array $vastCache = null;
+
+    /**
+     * Machines die al als uniek nummer aan een contract hangen (3.4 TYPE "Verhuur": gepickt/toegewezen) maar nog niet
+     * geleverd zijn. In de vlootexport staan die nog op "Beschikbaar" (Wim 16-12-2026: luchtslang 86581 — 83 "beschikbaar",
+     * waarvan 64 al aan Shell-contracten hingen; InspHire zelf: 19). Ze tellen dus NIET als beschikbaar.
+     * @return array<string, string> machinenummer => contractnummer
+     */
+    public function vastAanContract(): array
+    {
+        if ($this->vastCache !== null) {
+            return $this->vastCache;
+        }
+        $rs = SapUpload::laatste('reserveringen');
+        $vast = [];
+        if ($rs) {
+            $wow = $this->uitstaand();
+            foreach (ReservationLine::where('upload_id', $rs->id)->whereRaw("lower(trim(COALESCE(type,''))) = 'verhuur'")->get(['contract_number', 'item_number']) as $l) {
+                $c = (string) $l->contract_number;
+                $i = (string) $l->item_number;
+                if (($wow[$c][$i] ?? 0) > 0) {
+                    continue;   // al geleverd (in de WOW) — staat dan ook niet meer op beschikbaar
+                }
+                $vast[$i] = $c;
+            }
+        }
+
+        return $this->vastCache = $vast;
+    }
+
+    /** Vlootaantallen per subgroep/depot/status, zonder de machines die al aan een contract hangen. */
+    private function vlootTelling(SapUpload $vl, array $subgroepen, ?string $depot = null): array
+    {
+        $vast = $this->vastAanContract();
+        $uit = [];
+        foreach (array_chunk($subgroepen, 500) as $deel) {
+            $q = FleetItem::where('upload_id', $vl->id)->whereIn('group_code', $deel);
+            if ($depot !== null) {
+                $q->where('depot', $depot);
+            }
+            foreach ($q->get(['item_number', 'group_code', 'depot', 'status_key']) as $f) {
+                if ($f->status_key === 'beschikbaar' && isset($vast[(string) $f->item_number])) {
+                    $uit[(string) $f->group_code][(string) $f->depot]['vast_contract'] = ($uit[(string) $f->group_code][(string) $f->depot]['vast_contract'] ?? 0) + 1;
+                    continue;
+                }
+                $uit[(string) $f->group_code][(string) $f->depot][$f->status_key] = ($uit[(string) $f->group_code][(string) $f->depot][$f->status_key] ?? 0) + 1;
+            }
+        }
+
+        return $uit;
+    }
+
     /** Al geleverd volgens WOW: [contract][artikel] = aantal uitstaand (3.4 bevat ook al geleverde regels). */
     private function uitstaand(): array
     {
@@ -336,10 +388,7 @@ class VoorraadCheck
         // Vloot per subgroep/depot/status
         $vloot = [];
         if ($vl) {
-            foreach (FleetItem::where('upload_id', $vl->id)->whereIn('group_code', $subgroepen)
-                ->selectRaw('group_code, depot, status_key, COUNT(*) AS n')->groupBy('group_code', 'depot', 'status_key')->get() as $r) {
-                $vloot[(string) $r->group_code][(string) $r->depot][$r->status_key] = (int) $r->n;
-            }
+            $vloot = $this->vlootTelling($vl, $subgroepen);   // zonder machines die al aan een contract hangen
         } else {
             $uit['melding'] = 'Er is nog geen vlootvoorraad geüpload in CORE — beschikbaarheid onbekend.';
         }
@@ -355,13 +404,6 @@ class VoorraadCheck
                 continue;
             }
             $d = $r['datum'];
-            // Toegekend in 8.A (Wim 16-12-2026): InspHire houdt die machines nu al vast voor dat contract, ongeacht de
-            // leverdatum (bijv. Shell: 107 luchtslangen toegekend tegen 83 beschikbaar) → altijd aftrekken, ook buiten de horizon.
-            $isToegekend = ! $r['offerte'] && isset($toeg['per'][(string) $r['contract_number']][(string) $r['item_number']]);
-            if ($isToegekend) {
-                $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => false, 'toegekend' => true];
-                continue;
-            }
             if ($r['offerte'] ? ! ($metOffertes && $d && $d >= $vandaag && $d <= $tot) : ($d && $d > $tot)) {
                 continue;   // offertes alleen binnen de horizon; contracten t/m de horizon (ook achterstallige)
             }
@@ -374,7 +416,7 @@ class VoorraadCheck
             if (! $eerder) {
                 continue;
             }
-            $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => $r['offerte'], 'toegekend' => false];
+            $claimPer[$sub][$this->depotUitContract($r['contract_number'])][] = ['contract_number' => $r['contract_number'], 'klant' => $r['klant'], 'aantal' => $r['aantal'], 'datum' => $d, 'offerte' => $r['offerte']];
         }
 
         $rijen = [];
@@ -443,6 +485,7 @@ class VoorraadCheck
                 'eigen' => [
                     'beschikbaar' => $v[$eigen]['beschikbaar'] ?? 0, 'onderhoud' => $v[$eigen]['onderhoud'] ?? 0,
                     'onderweg' => $v[$eigen]['onderweg'] ?? 0, 'gereserveerd' => $gereserveerd[$eigen] ?? 0,
+                    'vast_contract' => $v[$eigen]['vast_contract'] ?? 0,
                 ],
                 'uit_eigen' => array_sum($uitEigen),
                 'uit_eigen_onderhoud' => $uitEigen['onderhoud'],
@@ -526,22 +569,8 @@ class VoorraadCheck
         $groepen = array_values(array_unique(array_map('strval', $sub)));
         $voorraad = [];
         if ($vl) {
-            foreach (array_chunk($groepen, 500) as $deel) {
-                foreach (FleetItem::where('upload_id', $vl->id)->where('depot', $depot)->whereIn('group_code', $deel)
-                    ->selectRaw('group_code, status_key, COUNT(*) AS n')->groupBy('group_code', 'status_key')->get() as $r) {
-                    $voorraad[(string) $r->group_code][$r->status_key] = (int) $r->n;
-                }
-            }
-        }
-        // Toegekend in 8.A maar buiten de horizon (Wim 16-12-2026): die machines houdt InspHire al vast → eerst van beschikbaar af
-        $toeg = $this->toegekend()['per'];
-        foreach ($this->openRegels($regels) as $r) {
-            if ($r['offerte'] || ! isset($toeg[(string) $r['contract_number']][(string) $r['item_number']]) || ! $r['datum'] || $r['datum'] <= $tot) {
-                continue;
-            }
-            $g = (string) ($sub[$r['item_number']] ?? $this->subgroepVan([$r['item_number']], $vl)[$r['item_number']] ?? $r['item_number']);
-            if (isset($voorraad[$g]['beschikbaar'])) {
-                $voorraad[$g]['beschikbaar'] = max(0, $voorraad[$g]['beschikbaar'] - (int) $r['aantal']);
+            foreach ($this->vlootTelling($vl, $groepen, $depot) as $g => $perDepot) {
+                $voorraad[(string) $g] = $perDepot[$depot] ?? [];   // zonder machines die al aan een contract hangen
             }
         }
         $start = $voorraad;
