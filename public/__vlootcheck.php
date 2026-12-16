@@ -14,6 +14,20 @@ $app = require_once $root . '/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 
+if (($_GET['transfers'] ?? '') === '1') {
+    $p = \App\Models\SapUpload::laatste('planning');
+    echo "8.7 " . $p->created_at . "\n";
+    $kol = \Illuminate\Support\Facades\Schema::getColumnListing('planning_orders');
+    echo "kolommen: " . implode(', ', $kol) . "\n";
+    $res = \App\Models\SapUpload::laatste('reserveringen'); $pr = \App\Models\SapUpload::laatste('planning_regels'); $wow = \App\Models\SapUpload::laatste('wow');
+    foreach (DB::table('planning_orders')->where('upload_id', $p->id)->whereIn('soort', ['transfer_uit', 'transfer_in'])->orderBy('delivery_date')->limit(12)->get() as $o) {
+        $n34 = $res ? DB::table('reservation_lines')->where('upload_id', $res->id)->where('contract_number', $o->order_number)->count() : 0;
+        $n8a = $pr ? DB::table('planning_lines')->where('upload_id', $pr->id)->where('contract_number', $o->order_number)->count() : 0;
+        $nw = $wow ? DB::table('hire_lines')->where('upload_id', $wow->id)->where('contract_number', $o->order_number)->count() : 0;
+        echo json_encode((array) $o, JSON_UNESCAPED_UNICODE) . "  | regels 3.4=$n34 8.A=$n8a WOW=$nw\n";
+    }
+    exit;
+}
 $vl = \App\Models\SapUpload::laatste('vloot');
 echo "Vlootupload: " . ($vl ? $vl->created_at . ' · ' . $vl->bestandsnaam . ' · rapportdatum ' . ($vl->rapportdatum?->toDateString() ?? '-') . ' · ' . $vl->regels . ' regels' : 'geen') . "\n";
 $q = trim((string) ($_GET['q'] ?? '')); $sub = trim((string) ($_GET['subgroep'] ?? ''));

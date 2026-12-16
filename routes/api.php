@@ -121,6 +121,21 @@ Route::middleware('intern')->group(function () {
         ];
     });
 
+    // Pickstand van meerdere contracten in één keer (planbord transportplanner), Wim 16-12-2026. ?nrs=759…,759…
+    Route::get('/internal/pickstanden', function (Request $request) {
+        $nrs = array_values(array_unique(array_filter(array_map(fn ($n) => preg_replace('/\D/', '', $n), explode(',', (string) $request->input('nrs', ''))))));
+        if (! $nrs) {
+            return ['pick' => []];
+        }
+        $rijen = app(\App\Services\Sap\PlanningOverzicht::class)->rijen(['alles' => 1])->whereIn('order_number', $nrs);
+        $uit = [];
+        foreach ($rijen as $r) {
+            $uit[$r->order_number] = ['status' => $r->pick_status, 'picked' => $r->picked !== null ? (float) $r->picked : null, 'total' => $r->total !== null ? (float) $r->total : null];
+        }
+
+        return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
+    });
+
     // Eén contract voor het aanvraagformulier van de transportplanner (Wim 16-12-2026)
     Route::get('/internal/contract/{nr}', function (string $nr) {
         return app(\App\Services\Sap\Leveringen::class)->contract($nr);
