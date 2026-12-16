@@ -41,4 +41,15 @@ if ($res && $groepen->count()) {
     foreach (DB::table('reservation_lines')->where('upload_id', $res->id)->where(function ($w) use ($codes) { $w->whereIn('item_number', $codes); })->selectRaw('contract_status, COUNT(*) regels, SUM(qty) stuks')->groupBy('contract_status')->get() as $r) {
         echo "  {$r->contract_status}: {$r->regels} regels, {$r->stuks} stuks\n";
     }
+    echo "\nPer regel (subgroep, contract, status, aantal, leverdatum, regel-leverdatum, klant):\n";
+    foreach (DB::table('reservation_lines')->where('upload_id', $res->id)->whereIn('item_number', $codes)->orderBy('delivery_date')->get() as $r) {
+        echo '  ' . $r->item_number . '  ' . $r->contract_number . '  ' . str_pad((string) $r->contract_status, 10) . str_pad((string) (float) $r->qty, 6) . substr((string) $r->delivery_date, 0, 10) . '  ' . substr((string) ($r->item_delivery_date ?? ''), 0, 10) . '  ' . mb_substr((string) $r->customer_name, 0, 30) . "\n";
+    }
+    $plan = \App\Models\SapUpload::laatste('planning_regels');
+    if ($plan) {
+        echo "\n8.A toegekend (al aan een contract gekoppeld) op deze subgroepen:\n";
+        foreach (DB::table('planning_lines')->where('upload_id', $plan->id)->whereIn('item_number', $codes)->selectRaw('contract_number, item_status, SUM(qty) n')->groupBy('contract_number', 'item_status')->get() as $r) {
+            echo "  {$r->contract_number} {$r->item_status} {$r->n}\n";
+        }
+    }
 }
