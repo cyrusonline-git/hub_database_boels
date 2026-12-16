@@ -25,6 +25,10 @@ foreach ($groepen as $g) {
     foreach (DB::table('fleet_items')->where('upload_id', $vl->id)->where('group_code', $g->group_code)->selectRaw("depot, status, status_key, COUNT(*) n")->groupBy('depot', 'status', 'status_key')->orderBy('depot')->get() as $r) {
         echo '  depot ' . str_pad((string) $r->depot, 6) . str_pad('"' . $r->status . '"', 26) . ' → ' . str_pad((string) $r->status_key, 12) . $r->n . "\n";
     }
+    echo "  per omschrijving (depot 759):\n";
+    foreach (DB::table('fleet_items')->where('upload_id', $vl->id)->where('group_code', $g->group_code)->where('depot', '759')->selectRaw("item_description, status_key, COUNT(*) n")->groupBy('item_description', 'status_key')->orderBy('item_description')->get() as $r) {
+        echo '    ' . str_pad(mb_substr($r->item_description, 0, 45), 46) . str_pad($r->status_key, 12) . $r->n . "\n";
+    }
     $kol = \Illuminate\Support\Facades\Schema::getColumnListing('fleet_items');
     echo "  kolommen: " . implode(', ', $kol) . "\n";
     $vb = DB::table('fleet_items')->where('upload_id', $vl->id)->where('group_code', $g->group_code)->where('depot', '759')->limit(3)->get();
