@@ -43,7 +43,7 @@ if ($res && $groepen->count()) {
     }
     echo "\nPer regel (subgroep, contract, status, aantal, leverdatum, regel-leverdatum, klant):\n";
     foreach (DB::table('reservation_lines')->where('upload_id', $res->id)->whereIn('item_number', $codes)->orderBy('delivery_date')->get() as $r) {
-        echo '  ' . $r->item_number . '  ' . $r->contract_number . '  ' . str_pad((string) $r->contract_status, 10) . str_pad((string) (float) $r->qty, 6) . substr((string) $r->delivery_date, 0, 10) . '  ' . substr((string) ($r->item_delivery_date ?? ''), 0, 10) . '  ' . mb_substr((string) $r->customer_name, 0, 30) . "\n";
+        echo '  ' . $r->item_number . '  ' . $r->contract_number . '  ' . str_pad((string) $r->contract_status, 10) . str_pad((string) $r->type, 9) . str_pad((string) (float) $r->qty, 6) . substr((string) $r->delivery_date, 0, 10) . '  ' . substr((string) ($r->item_delivery_date ?? ''), 0, 10) . '  ' . mb_substr((string) $r->customer_name, 0, 30) . "\n";
     }
     $plan = \App\Models\SapUpload::laatste('planning_regels');
     if ($plan) {
