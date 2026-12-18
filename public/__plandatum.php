@@ -1,0 +1,38 @@
+<?php
+/**
+ * Alleen-lezen (Wim 18-12-2026): welke datum toont de planning per order, en welke datums staan er in de exports?
+ * 8.7 DelDate, 3.4 DELIVERY DATE (contract) en ITEM DELIVERY DATE (per regel), 8.A DELIVER DATE, HIRE START. Wijzigt niets.
+ * ?nr=… voor één order. Sleutel via header X-Deploy-Key.
+ */
+require __DIR__ . '/__sleutel.php';
+boels_controleer_sleutel();
+header('Content-Type: text/plain; charset=utf-8');
+$root = null;
+foreach ([__DIR__ . '/../laravel_app', __DIR__ . '/..'] as $p) { if (file_exists($p . '/vendor/autoload.php')) { $root = realpath($p); break; } }
+require $root . '/vendor/autoload.php';
+$app = require_once $root . '/bootstrap/app.php';
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use Illuminate\Support\Facades\DB;
+
+$p = \App\Models\SapUpload::laatste('planning'); $r = \App\Models\SapUpload::laatste('reserveringen'); $pl = \App\Models\SapUpload::laatste('planning_regels');
+echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n";
+$rijen = app(\App\Services\Sap\PlanningOverzicht::class)->rijen([]);
+$nrFilter = preg_replace('/\D/', '', (string) ($_GET['nr'] ?? ''));
+$n = 0; $afwijkend = 0;
+foreach ($rijen as $o) {
+    $nr = $o->order_number;
+    if ($nrFilter && $nr !== $nrFilter) continue;
+    $d87 = $p ? DB::table('planning_orders')->where('upload_id', $p->id)->where('order_number', $nr)->value('delivery_date') : null;
+    $l34 = $r ? DB::table('reservation_lines')->where('upload_id', $r->id)->where('contract_number', $nr)->selectRaw('MIN(delivery_date) dc, MIN(item_delivery_date) di, MAX(item_delivery_date) dimax, MIN(hire_start_date) hs, COUNT(*) n')->first() : null;
+    $d8a = $pl ? DB::table('planning_lines')->where('upload_id', $pl->id)->where('contract_number', $nr)->selectRaw('MIN(delivery_date) d, COUNT(*) n')->first() : null;
+    $toon = substr((string) $o->delivery_date, 0, 10);
+    $item = $l34?->di ? substr((string) $l34->di, 0, 10) : null;
+    $a8 = $d8a?->d ? substr((string) $d8a->d, 0, 10) : null;
+    $verschil = ($item && $item !== $toon) || ($a8 && $a8 !== $toon);
+    $n++;
+    if (!$nrFilter && !$verschil) continue;
+    $afwijkend++;
+    printf("%s %-9s toont %s | 8.7 DelDate %s | 3.4 contract %s, regels %s..%s (%d) | 8.A %s (%d) | huur %s | %s\n", $nr, $o->soort, $toon, substr((string) $d87, 0, 10) ?: '-',
+        $l34?->dc ? substr((string) $l34->dc, 0, 10) : '-', $item ?: '-', $l34?->dimax ? substr((string) $l34->dimax, 0, 10) : '-', (int) ($l34->n ?? 0), $a8 ?: '-', (int) ($d8a->n ?? 0), $l34?->hs ? substr((string) $l34->hs, 0, 10) : '-', mb_substr((string) $o->customer_name, 0, 30));
+}
+echo "\n$n orders, $afwijkend met een andere datum in 3.4-regels of 8.A\n";
