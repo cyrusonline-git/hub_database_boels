@@ -28,7 +28,7 @@ foreach ($rijen as $o) {
     $toon = substr((string) $o->delivery_date, 0, 10);
     $item = $l34?->di ? substr((string) $l34->di, 0, 10) : null;
     $a8 = $d8a?->d ? substr((string) $d8a->d, 0, 10) : null;
-    $verschil = ($item && $item !== $toon) || ($a8 && $a8 !== $toon);
+    $verschil = ($item && $item !== $toon) || ($a8 && $a8 !== $toon) || (($_GET['laat'] ?? '') === '1' && $toon < date('Y-m-d'));
     $n++;
     if (!$nrFilter && !$verschil) continue;
     $afwijkend++;
