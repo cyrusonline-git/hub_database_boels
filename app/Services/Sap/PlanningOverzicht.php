@@ -94,9 +94,12 @@ class PlanningOverzicht
             // Datums altijd als 'Y-m-d'-string: de Eloquent-cast maakt van de aggregaten een Carbon, en die
             // wordt in JSON een UTC-tijdstip (23:00 van de dag ervoor) → verkeerde dagkop en volgorde in het dashboard
             $dag = fn ($x) => $x instanceof \DateTimeInterface ? $x->format('Y-m-d') : ($x ? substr((string) $x, 0, 10) : null);
-            $datum = $o?->delivery_date?->toDateString() ?? $dag($v?->delivery_date);
+            // Leverdatum = afl.datum van de regels (3.4 ITEM DELIVERY DATE, eerste nog te leveren regel); de 8.7 DelDate is
+            // de datum van het contract en kan eerder liggen (Wim 18-12-2026: 7590021616 stond op 4-1, regels op 6-1).
+            // Alleen zonder 3.4-regels de 8.7-datum.
+            $datumContract = $o?->delivery_date?->toDateString() ?? $dag($v?->delivery_date);
+            $datum = $dag($v?->delivery_date) ?? $datumContract;
             // Bijhuur: de echte leverdatum is die van de nieuwe regels (gegroepeerde 8.7), niet de oude contractdatum
-            $datumContract = $datum;
             $nieuweRegels = $teLeveren[$nr] ?? [];
             $datumOnbekend = false;
             if ($nieuweRegels) {
