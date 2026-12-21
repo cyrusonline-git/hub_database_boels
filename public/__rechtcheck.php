@@ -17,3 +17,11 @@ foreach (DB::table('roles')->whereNull('application_id')->whereNull('deleted_at'
     $n = DB::table('user_roles')->where('role_id', $r->id)->count();
     printf("%-30s %-25s %3d gebruikers  %s\n", $r->name, $r->slug, $n, $heeft ? 'HEEFT RECHT' : '');
 }
+echo "\nAfdelingen / functies met 'binnen':\n";
+foreach (DB::table('employees as e')->leftJoin('departments as d', 'd.id', '=', 'e.department_id')->where('e.active', 1)
+    ->selectRaw("COALESCE(d.name, '-') afd, COALESCE(e.function, '-') fn, COUNT(*) n, SUM(EXISTS(SELECT 1 FROM users u WHERE u.employee_id = e.id)) met_login")
+    ->groupBy('afd', 'fn')->orderByDesc('n')->get() as $r) {
+    if (stripos($r->afd . ' ' . $r->fn, 'binnen') !== false) printf("  %-30s %-35s %3d medewerkers, %d met login\n", $r->afd, $r->fn, $r->n, $r->met_login);
+}
+echo "\nAlle afdelingen: " . implode(', ', DB::table('departments')->pluck('name')->all()) . "\n";
+
