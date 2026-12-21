@@ -24,4 +24,10 @@ foreach (DB::table('employees as e')->leftJoin('departments as d', 'd.id', '=', 
     if (stripos($r->afd . ' ' . $r->fn, 'binnen') !== false) printf("  %-30s %-35s %3d medewerkers, %d met login\n", $r->afd, $r->fn, $r->n, $r->met_login);
 }
 echo "\nAlle afdelingen: " . implode(', ', DB::table('departments')->pluck('name')->all()) . "\n";
+echo "\nMag Smartviews uploaden (beheer of toegang Dashboard-app):\n";
+$n = 0;
+foreach (\App\Models\User::where('status', '!=', \App\Models\User::STATUS_DISABLED)->orderBy('name')->get() as $u) {
+    if (\App\Http\Middleware\SmartviewUpload::mag($u)) { $n++; echo '  ' . $u->name . "\n"; }
+}
+echo "totaal $n\n";
 
