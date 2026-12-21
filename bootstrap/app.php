@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\EnsureUserHasRole::class,
             'permission' => \App\Http\Middleware\EnsureUserHasPermission::class,
             'intern' => \App\Http\Middleware\InternToegang::class,
+            'smartview' => \App\Http\Middleware\SmartviewUpload::class,
         ]);
 
         // Sanctum: behandel SPA-requests vanuit stateful domeinen als session-based.

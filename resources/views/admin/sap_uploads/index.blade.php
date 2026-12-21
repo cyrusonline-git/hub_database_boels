@@ -4,10 +4,12 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h3><i class="bi bi-cloud-upload text-boels"></i> Uploads Smartview</h3>
+    @if(auth()->user()->is_super_admin || auth()->user()->hasRole(['super-admin', 'administrator']))
     <a href="{{ route('admin.sap-uploads.codes') }}" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-person-badge"></i> Smartview-codes → medewerkers
         @if($ongekoppeld)<span class="badge bg-warning text-dark ms-1">{{ $ongekoppeld }} open</span>@endif
     </a>
+    @endif
 </div>
 
 @if (session('import_error'))<div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-1"></i>{{ session('import_error') }}</div>@endif

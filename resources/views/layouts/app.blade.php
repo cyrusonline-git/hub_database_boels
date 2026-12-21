@@ -69,6 +69,9 @@
             <ul class="navbar-nav me-auto">
                 <li class="nav-item"><a class="nav-link" href="{{ url('/launcher') }}"><i class="bi bi-grid-3x3-gap"></i> Dashboard</a></li>
                 <li class="nav-item"><a class="nav-link" href="{{ route('articles.index') }}"><i class="bi bi-box-seam"></i> Artikelen</a></li>
+                @if(! auth()->user()->is_super_admin && \App\Http\Middleware\SmartviewUpload::mag(auth()->user()))
+                    <li class="nav-item"><a class="nav-link" href="{{ route('admin.sap-uploads.index') }}"><i class="bi bi-cloud-upload"></i> Uploads Smartview</a></li>
+                @endif
                 @if(auth()->user()->is_super_admin)
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown"><i class="bi bi-gear"></i> Beheer</a>

@@ -118,6 +118,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/chat/popup', [ChatController::class, 'popup'])->name('chat.popup');
     Route::post('/chat/popup/seen', [ChatController::class, 'popupSeen'])->name('chat.popup.seen');
 
+    // Uploads Smartview: beheer of het recht "Smartviews uploaden" (bv. binnendienst), Wim 21-12-2026.
+    // Zelfde URL en routenamen als voorheen; het koppelen van codes blijft in de beheergroep hieronder.
+    Route::middleware('smartview')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('sap-uploads', [\App\Http\Controllers\Admin\SapUploadController::class, 'index'])->name('sap-uploads.index');
+        Route::post('sap-uploads', [\App\Http\Controllers\Admin\SapUploadController::class, 'upload'])->name('sap-uploads.upload');
+    });
+
     // Super Admin / system management
     Route::middleware('role:super-admin,administrator')->prefix('admin')->name('admin.')->group(function () {
         Route::get('vraagbaak', [\App\Http\Controllers\Admin\VraagbaakController::class, 'index'])->name('vraagbaak.index');
@@ -196,8 +203,6 @@ Route::middleware('auth')->group(function () {
         Route::post('material-imports/machines', [MaterialImportController::class, 'uploadMachines'])->name('material-imports.machines');
 
         // Uploads SAP (WOW, factuurrun, planning, reserveringen) + SAP-codes → medewerkers
-        Route::get('sap-uploads', [\App\Http\Controllers\Admin\SapUploadController::class, 'index'])->name('sap-uploads.index');
-        Route::post('sap-uploads', [\App\Http\Controllers\Admin\SapUploadController::class, 'upload'])->name('sap-uploads.upload');
         Route::get('sap-uploads/codes', [\App\Http\Controllers\Admin\SapUploadController::class, 'codes'])->name('sap-uploads.codes');
         Route::post('sap-uploads/codes-maak-kaarten', [\App\Http\Controllers\Admin\SapUploadController::class, 'maakKaarten'])->name('sap-uploads.maak-kaarten');
         Route::post('sap-uploads/codes/{code}', [\App\Http\Controllers\Admin\SapUploadController::class, 'koppel'])->name('sap-uploads.koppel');
