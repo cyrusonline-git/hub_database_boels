@@ -240,8 +240,15 @@ class Leveringen
         $r26 = SapUpload::laatste('transport_26');
         // Veiligheid: zonder een enkele regel "transport = ja" is de kolom leeg/ontbreekt hij → 2.6 niet gebruiken
         // (anders zou alles als afhaal gelden en de planning leeglopen)
-        if ($r26 && ! DB::table('reservation_lines')->where('upload_id', $r26->id)->where('transport', true)->exists()) {
-            $r26 = null;
+        // 21-12-2026: in de eerste echte 2.6 stond bij 1 van de 2.434 regels transport = ja, ook bij contracten die wél
+        // bezorgd worden → de kolom betekent niet "wij bezorgen". Alleen gebruiken als minstens 20% van de regels "ja" is;
+        // anders uitsluitend de tekst (PickUpInfo/adres).
+        if ($r26) {
+            $n = DB::table('reservation_lines')->where('upload_id', $r26->id)->count();
+            $ja = DB::table('reservation_lines')->where('upload_id', $r26->id)->where('transport', true)->count();
+            if ($n === 0 || $ja / $n < 0.2) {
+                $r26 = null;
+            }
         }
         if ($r26) {
             foreach (DB::table('reservation_lines')->where('upload_id', $r26->id)->whereIn('contract_number', $contracten)
