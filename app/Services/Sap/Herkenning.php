@@ -13,6 +13,9 @@ class Herkenning
     public static function herken(array $rijen): array
     {
         foreach ((array) config('sap.soorten') as $soort => $cfg) {
+            if (($cfg['herken'] ?? true) === false || empty($cfg['kop'])) {
+                continue;
+            }
             $kop = SapBestand::kop($rijen, $cfg['kop']);
             if ($kop) {
                 return ['soort' => $soort, 'reden' => null, 'koprij' => $kop[0], 'kolommen' => $kop[1]];

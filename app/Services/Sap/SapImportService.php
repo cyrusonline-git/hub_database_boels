@@ -23,6 +23,7 @@ class SapImportService
         'factuurrun' => FactuurrunImporter::class,
         'planning' => PlanningImporter::class,
         'reserveringen' => ReserveringenImporter::class,
+        'transport_26' => ReserveringenImporter::class,
         'planning_regels' => PlanningRegelsImporter::class,
         'contract_items' => ContractItemsImporter::class,
         'vloot' => VlootImporter::class,
@@ -34,6 +35,7 @@ class SapImportService
         'factuurrun' => InvoiceRunLine::class,
         'planning' => PlanningOrder::class,
         'reserveringen' => ReservationLine::class,
+        'reserveringen_26' => ReservationLine::class,
         'planning_regels' => PlanningLine::class,
         'contract_items' => ReservationLine::class,
         'vloot' => FleetItem::class,
@@ -96,7 +98,7 @@ class SapImportService
             }
         }
         // Seintje aan de transportplanner na 3.4 / 8.A / 8.7 / WOW (Wim 15-12-2026): de planner haalt de leveringen zelf op.
-        if (in_array($opslag, ['reserveringen', 'planning_regels', 'planning', 'wow'], true)) {
+        if (in_array($opslag, ['reserveringen', 'reserveringen_26', 'planning_regels', 'planning', 'wow'], true)) {
             foreach (array_filter(array_map('trim', explode(',', (string) config('sap.planner_webhooks').','.(string) config('sap.offerte_webhooks')))) as $url) {
                 try {
                     \Illuminate\Support\Facades\Http::timeout(4)->post($url, ['soort' => $opslag]);

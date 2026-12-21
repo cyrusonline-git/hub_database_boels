@@ -85,7 +85,18 @@ return [
             'alias_van' => 'planning',
             // 17-11-2026 weer nodig: projectnummer per contract (voorraadcheck); 'Toegekend' hierin ≠ gepickt
         ],
+        // 2.6 opnieuw (Wim 21-12-2026): alleen voor de kolom TRANSPORT (ja/nee) → afhaalorders herkennen in de transportplanner.
+        // Eigen snapshotreeks, zodat de 3.4 (reeks 'reserveringen') nooit wordt vervangen.
+        'transport_26' => [
+            'label' => 'Transport ja/nee (2.6 Reservations)',
+            'bestand' => '2.6 Reservations with items (today and future).xlsx',
+            'frequentie_dagen' => 1,
+            'omschrijving' => 'Per contract de kolom TRANSPORT: nee = de klant haalt zelf af → geen rit in de transportplanner. Upload samen met de 3.4.',
+            'kop' => ['CONTRACT NUMBER', 'OFFERTE STATUS', 'TOTAL GOODS VALUE'],
+            'opslaan_als' => 'reserveringen_26',
+        ],
         'reserveringen' => [
+            'herken' => false,        // 21-12-2026: 2.6-bestanden gaan naar 'transport_26' (eigen reeks); deze sleutel blijft voor SapUpload::laatste('reserveringen') = 3.4
             'label' => 'Reserveringen (offertes + toekomstige contracten)',
             'bestand' => '2.6 Reservations with items (today and future).xlsx',
             'frequentie_dagen' => 1,

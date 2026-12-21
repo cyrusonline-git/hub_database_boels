@@ -89,9 +89,18 @@ class Leveringen
                 $lev[$k]['project_omschrijving'] = $l['project'] ? ($oms[$l['project']] ?? null) : null;
             }
         }
+        $afhaal = $this->afhaalSignalen(array_values(array_unique(array_column($lev, 'contract'))));
         foreach ($lev as &$l) {
             $tekst = mb_strtolower(implode(' ', array_filter([$l['naam'], $l['straat'], $l['wow_naam'] ?? null, $l['wow_straat'] ?? null, $l['plaats_levering']])));
-            $l['afhaal'] = str_contains($tekst, 'afhaal') || str_contains($tekst, 'afgehaald');
+            // Afhaalorder (Wim 21-12-2026): 2.6 TRANSPORT gaat voor; anders tekst in adres of in de 8.7 PickUpInfo/memo
+            $sig = $afhaal[(string) $l['contract']] ?? null;
+            if ($sig && $sig['bron'] === '2.6') {
+                $l['afhaal'] = $sig['afhaal']; $l['afhaal_bron'] = $sig['afhaal'] ? '2.6' : null;
+            } elseif (self::afhaalTekst($tekst)) {
+                $l['afhaal'] = true; $l['afhaal_bron'] = 'adres';
+            } else {
+                $l['afhaal'] = (bool) ($sig['afhaal'] ?? false); $l['afhaal_bron'] = $l['afhaal'] ? 'pickupinfo' : null;
+            }
             $l['depot'] = substr(preg_replace('/\D/', '', (string) $l['contract']), 0, 3);
             $l['bron'] = array_values(array_unique($l['bron']));
             $l['memo'] = array_values(array_unique($l['memo']));
@@ -169,6 +178,11 @@ class Leveringen
         }
         $uit['bron'] = array_keys($uit['bron']);
         $uit['gevonden'] = (bool) $uit['bron'];
+        // Afhaalorder? (2.6 TRANSPORT of tekst in de 8.7 PickUpInfo / het adres) — waarschuwing bij een handmatige aanvraag
+        $sig = $this->afhaalSignalen([$nr])[$nr] ?? null;
+        $adresTekst = self::afhaalTekst(implode(' ', array_filter([$uit['aflevernaam'], $uit['straat'], $uit['plaats']])));
+        $uit['afhaal'] = $sig && $sig['bron'] === '2.6' ? $sig['afhaal'] : ($adresTekst || ($sig['afhaal'] ?? false));
+        $uit['afhaal_bron'] = $uit['afhaal'] ? ($sig['bron'] ?? 'adres') : null;
 
         return $uit;
     }
@@ -204,6 +218,48 @@ class Leveringen
             'referentie' => $o->reference, 'memo' => $o->del_memo, 'picked' => (float) $o->picked, 'total' => (float) $o->total,
             'status' => $o->contract_status, 'stand' => $p->created_at?->toDateTimeString(),
         ];
+    }
+
+    public static function afhaalTekst(?string $t): bool
+    {
+        $t = mb_strtolower((string) $t);
+
+        return $t !== '' && (bool) preg_match('/afhaal|afgehaald|afhalen|haalt zelf|haalt (het )?op|komt (zelf )?(halen|ophalen)|zelf ophalen|klant haalt/u', $t);
+    }
+
+    /**
+     * Afhaalsignaal per contract: 2.6 TRANSPORT (alle regels nee = afhaal, één ja = transport) — anders tekst in de 8.7
+     * PickUpInfo/DelMemo. @return array<string, array{afhaal: bool, bron: string}>
+     */
+    public function afhaalSignalen(array $contracten): array
+    {
+        $uit = [];
+        if (! $contracten) {
+            return $uit;
+        }
+        $r26 = SapUpload::laatste('transport_26');
+        // Veiligheid: zonder een enkele regel "transport = ja" is de kolom leeg/ontbreekt hij → 2.6 niet gebruiken
+        // (anders zou alles als afhaal gelden en de planning leeglopen)
+        if ($r26 && ! DB::table('reservation_lines')->where('upload_id', $r26->id)->where('transport', true)->exists()) {
+            $r26 = null;
+        }
+        if ($r26) {
+            foreach (DB::table('reservation_lines')->where('upload_id', $r26->id)->whereIn('contract_number', $contracten)
+                ->selectRaw('contract_number, MAX(CASE WHEN transport THEN 1 ELSE 0 END) ja, COUNT(*) n')->groupBy('contract_number')->get() as $x) {
+                $uit[(string) $x->contract_number] = ['afhaal' => (int) $x->ja === 0, 'bron' => '2.6'];
+            }
+        }
+        $p = SapUpload::laatste('planning');
+        if ($p) {
+            foreach (DB::table('planning_orders')->where('upload_id', $p->id)->whereIn('order_number', $contracten)->get(['order_number', 'pick_up_info', 'del_memo']) as $o) {
+                $nr = (string) $o->order_number;
+                if (! isset($uit[$nr]) && self::afhaalTekst($o->pick_up_info.' '.$o->del_memo)) {
+                    $uit[$nr] = ['afhaal' => true, 'bron' => 'pickupinfo'];
+                }
+            }
+        }
+
+        return $uit;
     }
 
     private function nieuw($contract, $datum, $klantnr, $klantnaam): array
