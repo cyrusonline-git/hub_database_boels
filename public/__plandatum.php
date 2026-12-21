@@ -16,6 +16,19 @@ use Illuminate\Support\Facades\DB;
 
 $p = \App\Models\SapUpload::laatste('planning'); $r = \App\Models\SapUpload::laatste('reserveringen'); $pl = \App\Models\SapUpload::laatste('planning_regels');
 echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n";
+// ?raw=nr: alle regels van dit contract uit 3.4 / 8.A / 8.7 / WOW met alle kolommen (Wim 21-12-2026: afhaalorders herkennen)
+if ($raw = preg_replace('/\D/', '', (string) ($_GET['raw'] ?? ''))) {
+    $w = \App\Models\SapUpload::laatste('wow');
+    foreach ([['8.7 planning_orders', 'planning_orders', 'order_number', $p], ['3.4 reservation_lines', 'reservation_lines', 'contract_number', $r], ['8.A planning_lines', 'planning_lines', 'contract_number', $pl], ['WOW hire_lines', 'hire_lines', 'contract_number', $w]] as [$titel, $tabel, $kol, $up]) {
+        echo "\n== $titel ==\n";
+        if (!$up) { echo "(geen upload)\n"; continue; }
+        foreach (DB::table($tabel)->where('upload_id', $up->id)->where($kol, $raw)->limit(6)->get() as $rij) {
+            foreach ((array) $rij as $k => $v) if ($v !== null && $v !== '' && !in_array($k, ['id', 'upload_id', 'created_at', 'updated_at'], true)) echo "  $k: " . (is_string($v) ? mb_substr($v, 0, 200) : json_encode($v)) . "\n";
+            echo "  --\n";
+        }
+    }
+    exit;
+}
 $rijen = app(\App\Services\Sap\PlanningOverzicht::class)->rijen([]);
 $nrFilter = preg_replace('/\D/', '', (string) ($_GET['nr'] ?? ''));
 $n = 0; $afwijkend = 0;
