@@ -19,6 +19,10 @@ echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n
 // ?raw=nr: alle regels van dit contract uit 3.4 / 8.A / 8.7 / WOW met alle kolommen (Wim 21-12-2026: afhaalorders herkennen)
 if ($raw = preg_replace('/\D/', '', (string) ($_GET['raw'] ?? ''))) {
     $w = \App\Models\SapUpload::laatste('wow');
+    $r26 = \App\Models\SapUpload::laatste('transport_26');
+    echo "2.6 (transport): " . ($r26 ? "upload #{$r26->id} {$r26->created_at}, " . DB::table('reservation_lines')->where('upload_id', $r26->id)->count() . ' regels, waarvan transport=ja ' . DB::table('reservation_lines')->where('upload_id', $r26->id)->where('transport', true)->count() : 'nog niet') . "\n";
+    if ($r26) foreach (DB::table('reservation_lines')->where('upload_id', $r26->id)->where('contract_number', $raw)->selectRaw('transport, unconfirmed_collection, COUNT(*) n')->groupBy('transport', 'unconfirmed_collection')->get() as $x) echo "  2.6 $raw: transport=" . (int) $x->transport . " unconfirmed=" . (int) $x->unconfirmed_collection . " ({$x->n} regels)\n";
+    echo "  afhaal-signaal: " . json_encode(app(\App\Services\Sap\Leveringen::class)->afhaalSignalen([$raw])) . "\n";
     foreach ([['8.7 planning_orders', 'planning_orders', 'order_number', $p], ['3.4 reservation_lines', 'reservation_lines', 'contract_number', $r], ['8.A planning_lines', 'planning_lines', 'contract_number', $pl], ['WOW hire_lines', 'hire_lines', 'contract_number', $w]] as [$titel, $tabel, $kol, $up]) {
         echo "\n== $titel ==\n";
         if (!$up) { echo "(geen upload)\n"; continue; }
