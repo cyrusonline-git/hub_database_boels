@@ -178,6 +178,8 @@ class Leveringen
         }
         $uit['bron'] = array_keys($uit['bron']);
         $uit['gevonden'] = (bool) $uit['bron'];
+        // Stand van de exports (voor de melding "nog niet in CORE" in de transportplanner)
+        $uit['stand'] = ['3.4' => $res?->created_at?->toDateTimeString(), '8.A' => $plan?->created_at?->toDateTimeString(), 'wow' => $wow?->created_at?->toDateTimeString()];
         // Afhaalorder? (2.6 TRANSPORT of tekst in de 8.7 PickUpInfo / het adres) — waarschuwing bij een handmatige aanvraag
         $sig = $this->afhaalSignalen([$nr])[$nr] ?? null;
         $adresTekst = self::afhaalTekst(implode(' ', array_filter([$uit['aflevernaam'], $uit['straat'], $uit['plaats']])));
