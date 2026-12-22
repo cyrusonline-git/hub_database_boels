@@ -157,6 +157,48 @@ Route::middleware('intern')->group(function () {
         return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
     });
 
+    // Alle contracten van een project met hun referentie (leverschema van de werkvoorbereiding koppelen, Wim 22-12-2026).
+    // Bronnen: 8.A (project_number, their_ref), WOW (project_number, your_reference), 3.4 (customer_reference, leverdatum).
+    Route::get('/internal/project-contracten', function (Request $request) {
+        $project = preg_replace('/\D/', '', (string) $request->input('project', ''));
+        if ($project === '') {
+            return ['contracten' => []];
+        }
+        $DB = \Illuminate\Support\Facades\DB::class;
+        $pl = \App\Models\SapUpload::laatste('planning_regels');
+        $wow = \App\Models\SapUpload::laatste('wow');
+        $res = \App\Models\SapUpload::laatste('reserveringen');
+        $c = [];
+        if ($pl) {
+            foreach ($DB::table('planning_lines')->where('upload_id', $pl->id)->where('project_number', $project)
+                ->selectRaw('contract_number, MAX(their_ref) ref, MAX(customer_name) klant, MIN(delivery_date) datum')->groupBy('contract_number')->get() as $r) {
+                $c[(string) $r->contract_number] = ['contract' => (string) $r->contract_number, 'referentie' => $r->ref, 'klant' => $r->klant, 'leverdatum' => $r->datum ? substr((string) $r->datum, 0, 10) : null, 'bron' => ['8.A']];
+            }
+        }
+        if ($wow) {
+            foreach ($DB::table('hire_lines')->where('upload_id', $wow->id)->where('project_number', $project)
+                ->selectRaw('contract_number, MAX(your_reference) ref, MAX(customer_name) klant')->groupBy('contract_number')->get() as $r) {
+                $k = (string) $r->contract_number;
+                $c[$k] ??= ['contract' => $k, 'referentie' => null, 'klant' => $r->klant, 'leverdatum' => null, 'bron' => []];
+                $c[$k]['referentie'] = $c[$k]['referentie'] ?: $r->ref;
+                $c[$k]['bron'][] = 'WOW';
+                $c[$k]['in_huur'] = true;
+            }
+        }
+        if ($res && $c) {
+            foreach ($DB::table('reservation_lines')->where('upload_id', $res->id)->whereIn('contract_number', array_keys($c))
+                ->selectRaw('contract_number, MAX(customer_reference) ref, MIN(COALESCE(item_delivery_date, delivery_date)) datum')->groupBy('contract_number')->get() as $r) {
+                $k = (string) $r->contract_number;
+                if ($r->ref) $c[$k]['referentie'] = $r->ref;   // 3.4 is het meest actueel
+                if ($r->datum) $c[$k]['leverdatum'] = substr((string) $r->datum, 0, 10);
+                $c[$k]['bron'][] = '3.4';
+            }
+        }
+        ksort($c);
+
+        return ['project' => $project, 'contracten' => array_values($c)];
+    });
+
     // Containers die op de contracten van een project staan (Wim 22-12-2026: "de containernummers komen uit het contract").
     // Leveren: 3.4-regels (TYPE Verhuur = toegekend machinenummer; Groep = nog niet toegekend, alleen subgroep + aantal).
     // Retour: wat volgens de WOW nog in huur staat. Alleen regels met container/kooi in de omschrijving.
