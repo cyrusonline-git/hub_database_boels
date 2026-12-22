@@ -16,6 +16,18 @@ use Illuminate\Support\Facades\DB;
 
 $p = \App\Models\SapUpload::laatste('planning'); $r = \App\Models\SapUpload::laatste('reserveringen'); $pl = \App\Models\SapUpload::laatste('planning_regels');
 echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n";
+// ?project=nr (Wim 22-12-2026): per contract onder welk projectnummer het in 8.A / WOW staat + referentie; ook contracten met dezelfde referentie buiten het project
+if ($proj = preg_replace('/\D/', '', (string) ($_GET['project'] ?? ''))) {
+    $w = \App\Models\SapUpload::laatste('wow');
+    $c = [];
+    if ($pl) foreach (DB::table('planning_lines')->where('upload_id', $pl->id)->where('project_number', $proj)->selectRaw('contract_number, MAX(project_number) p, MAX(their_ref) ref')->groupBy('contract_number')->get() as $x) $c[$x->contract_number]['8.A'] = "project {$x->p} · ref " . ($x->ref ?: '-');
+    if ($w) foreach (DB::table('hire_lines')->where('upload_id', $w->id)->where('project_number', $proj)->selectRaw('contract_number, MAX(project_number) p, MAX(your_reference) ref')->groupBy('contract_number')->get() as $x) $c[$x->contract_number]['WOW'] = "project {$x->p} · ref " . ($x->ref ?: '-');
+    if ($r && $c) foreach (DB::table('reservation_lines')->where('upload_id', $r->id)->whereIn('contract_number', array_keys($c))->selectRaw('contract_number, MAX(customer_reference) ref')->groupBy('contract_number')->get() as $x) $c[$x->contract_number]['3.4'] = 'ref ' . ($x->ref ?: '-');
+    ksort($c);
+    echo "\nProject $proj: " . count($c) . " contracten\n";
+    foreach ($c as $k => $b) echo "$k  " . implode('  |  ', array_map(fn ($s, $v) => "$s: $v", array_keys($b), $b)) . "\n";
+    exit;
+}
 // ?raw=nr: alle regels van dit contract uit 3.4 / 8.A / 8.7 / WOW met alle kolommen (Wim 21-12-2026: afhaalorders herkennen)
 if ($raw = preg_replace('/\D/', '', (string) ($_GET['raw'] ?? ''))) {
     $w = \App\Models\SapUpload::laatste('wow');
