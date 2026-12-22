@@ -157,6 +157,36 @@ Route::middleware('intern')->group(function () {
         return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
     });
 
+    // Containers uit de vloot voor het projectlaadplan van de transportplanner (Wim 22-12-2026): vaste machinenummers,
+    // status, stellingplaats en het contract waar hij aan hangt (3.4 'Verhuur' nog niet geleverd, of uitstaand in de WOW).
+    Route::get('/internal/containers', function (Request $request) {
+        $depot = preg_replace('/\D/', '', (string) $request->input('depot', '759')) ?: '759';
+        $q = trim((string) $request->input('q', ''));
+        $v = \App\Models\SapUpload::laatste('vloot');
+        if (! $v) {
+            return ['containers' => [], 'stand' => null];
+        }
+        $rijen = \Illuminate\Support\Facades\DB::table('fleet_items')->where('upload_id', $v->id)->where('depot', $depot)
+            ->where(fn ($x) => $x->where('item_description', 'like', '%container%')->orWhere('item_description', 'like', '%kooi%'))
+            ->when($q !== '', fn ($x) => $x->where(fn ($y) => $y->where('item_number', 'like', "%$q%")->orWhere('item_description', 'like', "%$q%")))
+            ->orderByRaw("CASE status_key WHEN 'beschikbaar' THEN 0 WHEN 'verhuurd' THEN 1 ELSE 2 END")->orderBy('item_number')->limit(300)
+            ->get(['item_number', 'item_description', 'status', 'status_key', 'location']);
+        $vast = app(\App\Services\Sap\VoorraadCheck::class)->vastAanContract();
+        $wow = \App\Models\SapUpload::laatste('wow');
+        $uit = [];
+        if ($wow && $rijen->isNotEmpty()) {
+            foreach (\Illuminate\Support\Facades\DB::table('hire_lines')->where('upload_id', $wow->id)->whereIn('item_number', $rijen->pluck('item_number')->all())->get(['item_number', 'contract_number', 'customer_name']) as $h) {
+                $uit[(string) $h->item_number] = ['contract' => (string) $h->contract_number, 'klant' => $h->customer_name];
+            }
+        }
+
+        return ['stand' => $v->created_at?->toDateTimeString(), 'containers' => $rijen->map(fn ($r) => [
+            'nummer' => (string) $r->item_number, 'omschrijving' => trim((string) $r->item_description, " ,"), 'status' => $r->status_key, 'status_tekst' => $r->status,
+            'plek' => $r->location, 'contract' => $vast[(string) $r->item_number] ?? ($uit[(string) $r->item_number]['contract'] ?? null),
+            'klant' => $uit[(string) $r->item_number]['klant'] ?? null, 'in_huur' => isset($uit[(string) $r->item_number]),
+        ])->values()];
+    });
+
     // Depottransfer (8.7) voor het aanvraagformulier van de transportplanner (Wim 16-12-2026)
     Route::get('/internal/transfer/{nr}', function (string $nr) {
         return app(\App\Services\Sap\Leveringen::class)->transfer($nr);
