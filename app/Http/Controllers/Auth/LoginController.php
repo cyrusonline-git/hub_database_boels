@@ -10,8 +10,12 @@ use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
-    public function showLogin()
+    public function showLogin(\Illuminate\Http\Request $request)
     {
+        // Na het inloggen terug naar de app die de gebruiker hierheen stuurde (alleen *.sorai.nl)
+        if ($terug = \App\Support\Inloggen::terug($request)) {
+            $request->session()->put('url.intended', $terug);
+        }
         $response = response()->view('auth.login')
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         // Oude host-only cookies (van vóór SESSION_DOMAIN=.sorai.nl) naast de .sorai.nl-variant kunnen een

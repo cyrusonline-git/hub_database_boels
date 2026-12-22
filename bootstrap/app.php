@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Al ingelogd en /login?redirect=… (knop "Inloggen via CORE" van een app): meteen terug naar die app (*.sorai.nl)
+        $middleware->redirectUsersTo(fn (\Illuminate\Http\Request $request) => \App\Support\Inloggen::terug($request) ?? '/launcher');
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserHasRole::class,
             'permission' => \App\Http\Middleware\EnsureUserHasPermission::class,
