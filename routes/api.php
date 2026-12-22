@@ -157,6 +157,44 @@ Route::middleware('intern')->group(function () {
         return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
     });
 
+    // Containers die op de contracten van een project staan (Wim 22-12-2026: "de containernummers komen uit het contract").
+    // Leveren: 3.4-regels (TYPE Verhuur = toegekend machinenummer; Groep = nog niet toegekend, alleen subgroep + aantal).
+    // Retour: wat volgens de WOW nog in huur staat. Alleen regels met container/kooi in de omschrijving.
+    Route::get('/internal/project-containers', function (Request $request) {
+        $nrs = array_values(array_filter(array_map(fn ($n) => preg_replace('/\D/', '', $n), explode(',', (string) $request->input('contracten', '')))));
+        $nrs = array_slice($nrs, 0, 300);
+        $retour = $request->input('richting') === 'retour';
+        $uit = [];
+        if (! $nrs) {
+            return ['containers' => []];
+        }
+        $isContainer = fn ($q) => $q->where(fn ($x) => $x->where('item_description', 'like', '%container%')->orWhere('item_description', 'like', '%kooi%'));
+        if ($retour) {
+            $wow = \App\Models\SapUpload::laatste('wow');
+            if ($wow) {
+                foreach (\Illuminate\Support\Facades\DB::table('hire_lines')->where('upload_id', $wow->id)->whereIn('contract_number', $nrs)->where($isContainer)
+                    ->get(['contract_number', 'item_number', 'item_description', 'qty_out', 'status']) as $h) {
+                    $uit[] = ['nummer' => (string) $h->item_number, 'omschrijving' => trim((string) $h->item_description, ' ,'), 'contract' => (string) $h->contract_number,
+                        'toegekend' => true, 'aantal' => (float) $h->qty_out, 'bron' => 'wow', 'status' => $h->status];
+                }
+            }
+
+            return ['containers' => $uit];
+        }
+        $r = \App\Models\SapUpload::laatste('reserveringen');
+        if ($r) {
+            foreach (\Illuminate\Support\Facades\DB::table('reservation_lines')->where('upload_id', $r->id)->whereIn('contract_number', $nrs)->where($isContainer)
+                ->get(['contract_number', 'item_number', 'item_description', 'qty', 'type']) as $l) {
+                $verhuur = mb_strtolower(trim((string) $l->type)) === 'verhuur';
+                $uit[] = ['nummer' => $verhuur ? (string) $l->item_number : null, 'subgroep' => $verhuur ? null : (string) $l->item_number,
+                    'omschrijving' => trim((string) $l->item_description, ' ,'), 'contract' => (string) $l->contract_number, 'toegekend' => $verhuur,
+                    'aantal' => (float) $l->qty, 'bron' => '3.4'];
+            }
+        }
+
+        return ['containers' => $uit];
+    });
+
     // Containers uit de vloot voor het projectlaadplan van de transportplanner (Wim 22-12-2026): vaste machinenummers,
     // status, stellingplaats en het contract waar hij aan hangt (3.4 'Verhuur' nog niet geleverd, of uitstaand in de WOW).
     Route::get('/internal/containers', function (Request $request) {
