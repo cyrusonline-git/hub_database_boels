@@ -16,6 +16,15 @@ use Illuminate\Support\Facades\DB;
 
 $p = \App\Models\SapUpload::laatste('planning'); $r = \App\Models\SapUpload::laatste('reserveringen'); $pl = \App\Models\SapUpload::laatste('planning_regels');
 echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n";
+// ?bestellers=1 (Wim 24-12-2026): hoeveel 8.A-regels hebben besteller-contact, met voorbeelden
+if (!empty($_GET['bestellers'])) {
+    $n = DB::table('planning_lines')->where('upload_id', $pl->id)->count();
+    $m = DB::table('planning_lines')->where('upload_id', $pl->id)->where(fn ($q) => $q->whereNotNull('besteller_email')->orWhereNotNull('besteller_mobiel')->orWhereNotNull('besteller_telefoon'))->count();
+    echo "8.A upload #{$pl->id}: $n regels, waarvan $m met besteller-contact\n";
+    foreach (DB::table('planning_lines')->where('upload_id', $pl->id)->whereNotNull('besteller_email')->selectRaw('contract_number, MAX(besteller_email) e, MAX(besteller_mobiel) m, MAX(besteller_telefoon) t')->groupBy('contract_number')->limit(3)->get() as $x)
+        echo "  {$x->contract_number}: " . ($x->e ? 'e-mail ja' : '-') . ' · ' . ($x->m ? 'mobiel ja' : '-') . ' · ' . ($x->t ? 'tel ja' : '-') . "\n";
+    exit;
+}
 // ?project=nr (Wim 22-12-2026): per contract onder welk projectnummer het in 8.A / WOW staat + referentie; ook contracten met dezelfde referentie buiten het project
 if ($proj = preg_replace('/\D/', '', (string) ($_GET['project'] ?? ''))) {
     $w = \App\Models\SapUpload::laatste('wow');
