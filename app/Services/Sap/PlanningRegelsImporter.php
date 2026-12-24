@@ -22,7 +22,10 @@ class PlanningRegelsImporter
             'cstatus' => $c('CONTRACT STATUS'), 'istatus' => $c('ITEM STATUS'), 'item' => $c('ITEM NUMBER'), 'oms' => $c('IITEM DESCRIPTION') ?? $c('ITEM DESCRIPTION'),
             'qty' => $c('QTY'), 'place' => $c('PLACE OF DELIVERY'), 'ddate' => $c('DELIVER DATA') ?? $c('DELIVER DATE'), 'dtime' => $c('DELIVER TIME'),
             'contract' => $c('CONTRACTS.CONTNO'), 'created' => $c('CREATED BY'), 'sales' => $c('SALES PERSON'), 'memo' => $c('MEMO'),
+            // Besteller-contact (Wim 24-12-2026)
+            'bmail' => $c('CRMDELEMAIL') ?? $c('CRMDEL EMAIL'), 'bmob' => $c('CRMDELMOBNO') ?? $c('CRMDEL MOBNO'), 'btel' => $c('CRMDELTELNO') ?? $c('CRMDEL TELNO'),
         ];
+        $contact = \Illuminate\Support\Facades\Schema::hasColumn('planning_lines', 'besteller_email');
         $v = fn (array $rij, string $naam) => $kol[$naam] === null ? null : ($rij[$kol[$naam]] ?? null);
         $buffer = [];
         $contracten = [];
@@ -55,7 +58,11 @@ class PlanningRegelsImporter
                 'created_by_code' => ($x = SapBestand::tekst($v($rij, 'created'))) ? strtoupper($x) : null,
                 'sales_person' => SapBestand::tekst($v($rij, 'sales')),
                 'memo' => SapBestand::tekst($v($rij, 'memo')),
-            ];
+            ] + ($contact ? [
+                'besteller_email' => mb_substr((string) SapBestand::tekst($v($rij, 'bmail')), 0, 255) ?: null,
+                'besteller_mobiel' => mb_substr((string) SapBestand::tekst($v($rij, 'bmob')), 0, 64) ?: null,
+                'besteller_telefoon' => mb_substr((string) SapBestand::tekst($v($rij, 'btel')), 0, 64) ?: null,
+            ] : []);
             $r->regels++;
             $contracten[$contract] = true;
             if (count($buffer) >= 500) {

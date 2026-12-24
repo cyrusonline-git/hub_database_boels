@@ -296,6 +296,14 @@ class PlanningOverzicht
             return $r;
         })->values();
 
+        // Besteller-contact uit de 8.A (Wim 24-12-2026)
+        $rij->besteller_email = $rij->besteller_mobiel = $rij->besteller_telefoon = null;
+        if (($pl = SapUpload::laatste('planning_regels')) && \Illuminate\Support\Facades\Schema::hasColumn('planning_lines', 'besteller_email')) {
+            $b = PlanningLine::where('upload_id', $pl->id)->where('contract_number', $nr)
+                ->selectRaw('MAX(besteller_email) e, MAX(besteller_mobiel) m, MAX(besteller_telefoon) t')->first();
+            if ($b) { $rij->besteller_email = $b->e; $rij->besteller_mobiel = $b->m; $rij->besteller_telefoon = $b->t; }
+        }
+
         return ['order' => $rij, 'regels' => $regels];
     }
 }
