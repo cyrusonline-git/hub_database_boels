@@ -21,6 +21,8 @@ if (!empty($_GET['bestellers'])) {
     $n = DB::table('planning_lines')->where('upload_id', $pl->id)->count();
     $m = DB::table('planning_lines')->where('upload_id', $pl->id)->where(fn ($q) => $q->whereNotNull('besteller_email')->orWhereNotNull('besteller_mobiel')->orWhereNotNull('besteller_telefoon'))->count();
     echo "8.A upload #{$pl->id}: $n regels, waarvan $m met besteller-contact\n";
+    $sv = is_array($pl->samenvatting) ? $pl->samenvatting : (json_decode((string) $pl->samenvatting, true) ?: []);
+    echo "kolommen in het bestand: " . (isset($sv['koppen']) ? implode(' | ', $sv['koppen']) : '(niet bewaard bij deze upload)') . "\n";
     foreach (DB::table('planning_lines')->where('upload_id', $pl->id)->whereNotNull('besteller_email')->selectRaw('contract_number, MAX(besteller_email) e, MAX(besteller_mobiel) m, MAX(besteller_telefoon) t')->groupBy('contract_number')->limit(3)->get() as $x)
         echo "  {$x->contract_number}: " . ($x->e ? 'e-mail ja' : '-') . ' · ' . ($x->m ? 'mobiel ja' : '-') . ' · ' . ($x->t ? 'tel ja' : '-') . "\n";
     exit;

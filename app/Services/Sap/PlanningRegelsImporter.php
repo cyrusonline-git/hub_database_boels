@@ -22,9 +22,16 @@ class PlanningRegelsImporter
             'cstatus' => $c('CONTRACT STATUS'), 'istatus' => $c('ITEM STATUS'), 'item' => $c('ITEM NUMBER'), 'oms' => $c('IITEM DESCRIPTION') ?? $c('ITEM DESCRIPTION'),
             'qty' => $c('QTY'), 'place' => $c('PLACE OF DELIVERY'), 'ddate' => $c('DELIVER DATA') ?? $c('DELIVER DATE'), 'dtime' => $c('DELIVER TIME'),
             'contract' => $c('CONTRACTS.CONTNO'), 'created' => $c('CREATED BY'), 'sales' => $c('SALES PERSON'), 'memo' => $c('MEMO'),
-            // Besteller-contact (Wim 24-12-2026)
-            'bmail' => $c('CRMDELEMAIL') ?? $c('CRMDEL EMAIL'), 'bmob' => $c('CRMDELMOBNO') ?? $c('CRMDEL MOBNO'), 'btel' => $c('CRMDELTELNO') ?? $c('CRMDEL TELNO'),
+            'bmail' => null, 'bmob' => null, 'btel' => null,
         ];
+        // Besteller-contact (Wim 24-12-2026): CRMDELEMAIL / CRMDELMOBNO / CRMDELTELNO, ongeacht spaties, streepjes of hoofdletters
+        foreach ($k as $naam => $idx) {
+            $n = preg_replace('/[^a-z]/', '', (string) $naam);
+            if (! str_contains($n, 'crmdel')) continue;
+            if (str_contains($n, 'mail')) $kol['bmail'] ??= $idx;
+            elseif (str_contains($n, 'mob')) $kol['bmob'] ??= $idx;
+            elseif (str_contains($n, 'tel')) $kol['btel'] ??= $idx;
+        }
         $contact = \Illuminate\Support\Facades\Schema::hasColumn('planning_lines', 'besteller_email');
         $v = fn (array $rij, string $naam) => $kol[$naam] === null ? null : ($rij[$kol[$naam]] ?? null);
         $buffer = [];
@@ -74,7 +81,9 @@ class PlanningRegelsImporter
             PlanningLine::insert($buffer);
         }
         $r->contracten = count($contracten);
-        $r->samenvatting = ['orders_met_regels' => count($contracten)];
+        $r->samenvatting = ['orders_met_regels' => count($contracten),
+            'besteller_bekend' => $kol['bmail'] !== null || $kol['bmob'] !== null || $kol['btel'] !== null,
+            'koppen' => array_slice(array_keys($k), 0, 120)];
 
         return $r;
     }
