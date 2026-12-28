@@ -157,6 +157,24 @@ Route::middleware('intern')->group(function () {
         return ['pick' => $uit, 'stand' => \App\Models\SapUpload::laatste('planning')?->created_at?->toDateTimeString()];
     });
 
+    // QR-code als matrix (Wim 28-12-2026): de transportplanner tekent de rittenlink voor inhuurchauffeurs zelf in PDF/SVG.
+    // POST tekst (max 500 tekens) → rijen van 0/1. Geen opslag, geen logging van de inhoud.
+    Route::post('/internal/qr', function (Request $request) {
+        $tekst = (string) $request->input('tekst', '');
+        if ($tekst === '' || mb_strlen($tekst) > 500) {
+            return response()->json(['error' => 'tekst ontbreekt of te lang'], 422);
+        }
+        $m = \BaconQrCode\Encoder\Encoder::encode($tekst, \BaconQrCode\Common\ErrorCorrectionLevel::M(), 'UTF-8')->getMatrix();
+        $rijen = [];
+        for ($y = 0; $y < $m->getHeight(); $y++) {
+            $r = '';
+            for ($x = 0; $x < $m->getWidth(); $x++) $r .= $m->get($x, $y) === 1 ? '1' : '0';
+            $rijen[] = $r;
+        }
+
+        return ['grootte' => $m->getWidth(), 'rijen' => $rijen];
+    });
+
     // Alle contracten van een project met hun referentie (leverschema van de werkvoorbereiding koppelen, Wim 22-12-2026).
     // Bronnen: 8.A (project_number, their_ref), WOW (project_number, your_reference), 3.4 (customer_reference, leverdatum).
     Route::get('/internal/project-contracten', function (Request $request) {
