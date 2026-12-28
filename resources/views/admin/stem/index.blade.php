@@ -30,6 +30,7 @@
                 <input type="password" class="form-control" id="claude_sleutel" name="claude_sleutel" autocomplete="off" placeholder="{{ $heeftClaude ? '•••••••• (opgeslagen — laat leeg om te houden)' : 'sk-ant-…' }}">
                 <div class="form-text">Vragen die {{ $naam }} zelf niet herkent gaan naar Claude Haiku 5.5, die met tools (alleen lezen) in je CORE-data kijkt. Versleuteld bewaard, nooit naar de browser. Aanmaken: console.anthropic.com → API Keys. Maximaal {{ \App\Services\Stem\NovaClaude::MAX_PER_DAG }} vragen per dag.</div>
                 <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="claude_aan" value="1" id="claude_aan" @checked($claudeAan)><label class="form-check-label" for="claude_aan">Claude gebruiken voor vragen die {{ $naam }} niet herkent</label></div>
+                <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="dagstart_aan" value="1" id="dagstart_aan" @checked($dagstartAan)><label class="form-check-label" for="dagstart_aan">Dagstart automatisch afspelen bij het eerste bezoek van de dag aan de startpagina</label></div>
                 @if($heeftClaude)
                     <div class="form-check"><input class="form-check-input" type="checkbox" name="claude_wissen" value="1" id="claude_wissen"><label class="form-check-label" for="claude_wissen">Claude-sleutel verwijderen</label></div>
                 @endif

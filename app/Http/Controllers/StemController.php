@@ -251,6 +251,7 @@ class StemController extends Controller
             'heeftSleutel' => (bool) CoreInstelling::geheim('elevenlabs_sleutel'),
             'heeftClaude' => (bool) CoreInstelling::geheim('anthropic_sleutel'),
             'claudeAan' => CoreInstelling::waarde('nova_claude', '1') === '1',
+            'dagstartAan' => CoreInstelling::waarde('nova_dagstart', '0') === '1',
             'stem' => CoreInstelling::waarde('elevenlabs_stem'),
             'naam' => CoreInstelling::waarde('nova_naam', 'Nova'),
             'effect' => CoreInstelling::waarde('nova_effect', 'strak'),
@@ -267,7 +268,7 @@ class StemController extends Controller
     public function opslaan(Request $request)
     {
         abort_unless(self::magNova($request->user()), 403);
-        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:'.implode(',', array_keys(ElevenLabs::MODELLEN)), 'stability' => 'nullable|numeric|between:0,1', 'similarity' => 'nullable|numeric|between:0,1', 'style' => 'nullable|numeric|between:0,1', 'speed' => 'nullable|numeric|between:0.7,1.2', 'claude_sleutel' => 'nullable|string|max:300', 'claude_wissen' => 'nullable|boolean', 'claude_aan' => 'nullable|boolean']);
+        $d = $request->validate(['sleutel' => 'nullable|string|max:200', 'stem' => 'nullable|string|max:60', 'naam' => 'nullable|string|max:30', 'sleutel_wissen' => 'nullable|boolean', 'effect' => 'nullable|in:geen,licht,strak,computer', 'model' => 'nullable|in:'.implode(',', array_keys(ElevenLabs::MODELLEN)), 'stability' => 'nullable|numeric|between:0,1', 'similarity' => 'nullable|numeric|between:0,1', 'style' => 'nullable|numeric|between:0,1', 'speed' => 'nullable|numeric|between:0.7,1.2', 'claude_sleutel' => 'nullable|string|max:300', 'claude_wissen' => 'nullable|boolean', 'claude_aan' => 'nullable|boolean', 'dagstart_aan' => 'nullable|boolean']);
         Cache::forget('elevenlabs_op');   // na opslaan (bv. na een upgrade) direct opnieuw proberen
         if (! empty($d['claude_wissen'])) {
             CoreInstelling::zetGeheim('anthropic_sleutel', null);
@@ -275,6 +276,7 @@ class StemController extends Controller
             CoreInstelling::zetGeheim('anthropic_sleutel', trim($d['claude_sleutel']));
         }
         CoreInstelling::zet('nova_claude', $request->boolean('claude_aan') ? '1' : '0');
+        CoreInstelling::zet('nova_dagstart', $request->boolean('dagstart_aan') ? '1' : '0');   // Wim 28-12-2026: standaard uit
         if (! empty($d['sleutel_wissen'])) {
             CoreInstelling::zetGeheim('elevenlabs_sleutel', null);
         } elseif (! empty($d['sleutel'])) {

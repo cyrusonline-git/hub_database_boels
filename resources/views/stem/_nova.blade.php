@@ -661,9 +661,9 @@
         if ($('novaInvoer')) $('novaInvoer').placeholder = t('Of typ: hoeveel orders vandaag?', 'Or type: how many orders today?');
         const lopend = luistertNu; stopLuisteren(); herk = null; if (lopend && gesprek) setTimeout(() => startLuisteren(true), 300);
     }
-    // ---------- Briefing: eerste bezoek van de dag op de startpagina ----------
+    // ---------- Briefing: eerste bezoek van de dag op de startpagina (alleen als aangezet in Beheer → Stemassistent, Wim 28-12-2026) ----------
     (async () => {
-        if (!INGEBED) return;
+        if (!INGEBED || !@json(\App\Models\CoreInstelling::waarde('nova_dagstart', '0') === '1')) return;
         const vandaag = new Date().toISOString().slice(0, 10);
         try { if (localStorage.getItem('nova_briefing') === vandaag) return; } catch (e) {}
         let tekst = null, delen = null;
