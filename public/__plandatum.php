@@ -16,6 +16,19 @@ use Illuminate\Support\Facades\DB;
 
 $p = \App\Models\SapUpload::laatste('planning'); $r = \App\Models\SapUpload::laatste('reserveringen'); $pl = \App\Models\SapUpload::laatste('planning_regels');
 echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n";
+// ?dekking=1 (Wim 28-12-2026): leveringen uit de 3.4 (vandaag t/m +7) — staan ze in de 8.7, per contractstatus
+if (!empty($_GET['dekking'])) {
+    $in87 = DB::table('planning_orders')->where('upload_id', $p->id)->pluck('order_number')->map(fn ($x) => (string) $x)->flip();
+    $rijen = DB::table('reservation_lines')->where('upload_id', $r->id)->where('is_contract', 1)
+        ->whereRaw('COALESCE(item_delivery_date, delivery_date) BETWEEN ? AND ?', [date('Y-m-d'), date('Y-m-d', strtotime('+7 days'))])
+        ->selectRaw('contract_number, MAX(contract_status) st, MAX(offerte_status) os, MAX(delivery_name) dn, MAX(street) str')->groupBy('contract_number')->get();
+    $t = [];
+    foreach ($rijen as $x) { $k = ($x->st ?: '?') . ' / ' . ($x->os ?: '-') . ' / ' . ($x->str || $x->dn ? 'met adres' : 'GEEN adres'); $t[$k][isset($in87[(string) $x->contract_number]) ? 'in' : 'uit'][] = $x->contract_number; }
+    ksort($t);
+    echo "3.4-contracten met leverdatum vandaag t/m +7: " . count($rijen) . "\n(status / offerte / adres): in 8.7 · niet in 8.7\n";
+    foreach ($t as $k => $v) echo "  $k: " . count($v['in'] ?? []) . ' · ' . count($v['uit'] ?? []) . (isset($v['uit']) ? '  bv. ' . implode(', ', array_slice($v['uit'], 0, 4)) : '') . "\n";
+    exit;
+}
 // ?bestellers=1 (Wim 24-12-2026): hoeveel 8.A-regels hebben besteller-contact, met voorbeelden
 if (!empty($_GET['bestellers'])) {
     $n = DB::table('planning_lines')->where('upload_id', $pl->id)->count();
