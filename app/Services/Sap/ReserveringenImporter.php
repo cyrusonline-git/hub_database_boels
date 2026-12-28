@@ -101,8 +101,35 @@ class ReserveringenImporter
             ReservationLine::insert($buffer);
         }
         $r->contracten = count($contracten);
-        $r->samenvatting = ['waarde_contracten' => round($waarde['contract'], 2), 'waarde_offertes' => round($waarde['offerte'], 2)];
+        $r->samenvatting = ['waarde_contracten' => round($waarde['contract'], 2), 'waarde_offertes' => round($waarde['offerte'], 2),
+            'profiel' => self::profiel($rijen, $koprij, $k)];
 
         return $r;
+    }
+
+    /**
+     * Kolomprofiel (Wim 28-12-2026): per kolom de kopnaam, hoe vaak gevuld en de meest voorkomende waarden (max 8).
+     * Om te zien of een kolom sluitend aangeeft dat de klant zelf afhaalt.
+     */
+    public static function profiel(array $rijen, int $koprij, array $k): array
+    {
+        $naam = array_flip($k);
+        $tel = [];
+        foreach (array_slice($rijen, $koprij + 1) as $rij) {
+            foreach ($rij as $c => $v) {
+                $v = trim((string) $v);
+                if ($v === '') continue;
+                $tel[$c]['n'] = ($tel[$c]['n'] ?? 0) + 1;
+                if (count($tel[$c]['w'] ?? []) < 40 || isset($tel[$c]['w'][$v])) $tel[$c]['w'][mb_substr($v, 0, 40)] = ($tel[$c]['w'][mb_substr($v, 0, 40)] ?? 0) + 1;
+            }
+        }
+        ksort($tel);
+        $uit = [];
+        foreach ($tel as $c => $t) {
+            arsort($t['w']);
+            $uit[] = ['kol' => $c, 'kop' => $naam[$c] ?? '', 'gevuld' => $t['n'], 'verschillend' => count($t['w']) >= 40 ? '40+' : count($t['w']), 'top' => array_slice($t['w'], 0, 8, true)];
+        }
+
+        return $uit;
     }
 }

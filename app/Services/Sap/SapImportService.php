@@ -66,6 +66,10 @@ class SapImportService
         if ($dubbel && $opslag === 'planning' && empty($dubbel->samenvatting['pickinfo_bekend'])) {
             $dubbel = null;
         }
+        // Idem: een 2.6 van vóór het kolomprofiel (Wim 28-12-2026) mag opnieuw
+        if ($dubbel && $opslag === 'reserveringen_26' && empty($dubbel->samenvatting['profiel'])) {
+            $dubbel = null;
+        }
         // Idem: een 8.A van vóór het besteller-contact (Wim 24-12-2026) mag opnieuw
         if ($dubbel && $opslag === 'planning_regels' && empty($dubbel->samenvatting['besteller_bekend'])) {
             $dubbel = null;

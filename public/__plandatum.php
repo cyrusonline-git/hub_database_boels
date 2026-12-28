@@ -16,6 +16,19 @@ use Illuminate\Support\Facades\DB;
 
 $p = \App\Models\SapUpload::laatste('planning'); $r = \App\Models\SapUpload::laatste('reserveringen'); $pl = \App\Models\SapUpload::laatste('planning_regels');
 echo "8.7 {$p?->created_at} · 3.4 {$r?->created_at} · 8.A {$pl?->created_at}\n";
+// ?profiel26=1 (Wim 28-12-2026): kolommen van de laatste 2.6 met gevuld/waarden
+if (!empty($_GET['profiel26'])) {
+    $u = \App\Models\SapUpload::laatste('reserveringen_26');
+    $sv = $u?->samenvatting ?? [];
+    echo "2.6 upload #" . ($u?->id ?? '-') . ' ' . ($u?->created_at ?? '') . ', ' . ($u?->regels ?? 0) . " regels\n";
+    if (empty($sv['profiel'])) { echo "(nog geen kolomprofiel: upload de 2.6 opnieuw)\n"; exit; }
+    foreach ($sv['profiel'] as $c) {
+        $letter = ''; $n = $c['kol'] + 1; while ($n > 0) { $m = ($n - 1) % 26; $letter = chr(65 + $m) . $letter; $n = intdiv($n - 1, 26); }
+        echo str_pad($letter, 3) . ' ' . str_pad(mb_substr($c['kop'] ?: '(geen kop)', 0, 34), 35) . ' gevuld ' . str_pad((string) $c['gevuld'], 5) . ' versch. ' . str_pad((string) $c['verschillend'], 4) . ' · '
+            . implode(' | ', array_map(fn ($w, $n) => "$w ($n)", array_keys($c['top']), $c['top'])) . "\n";
+    }
+    exit;
+}
 // ?dekking=1 (Wim 28-12-2026): leveringen uit de 3.4 (vandaag t/m +7) — staan ze in de 8.7, per contractstatus
 if (!empty($_GET['dekking'])) {
     $in87 = DB::table('planning_orders')->where('upload_id', $p->id)->pluck('order_number')->map(fn ($x) => (string) $x)->flip();
