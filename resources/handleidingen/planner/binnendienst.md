@@ -16,7 +16,7 @@ Open de tegel **Transportplanner** in Boels CORE. Heb je meerdere rollen, kies d
 ## Een nieuwe aanvraag indienen
 
 1. Klik op **Nieuwe aanvraag** (bovenin het menu of op het dashboard).
-2. Kies bovenaan het soort transport: **Bezorgen**, **Ophalen** of **Wisselen**.
+2. Kies bovenaan het soort transport: **Bezorgen**, **Ophalen**, **Wisselen**, **Depottransfer** of **Overig**. Bij **Overig** kies je daaronder verplicht of het **Bezorgen** of **Ophalen** is. Een korte **Omschrijving** mag erbij; die zien de planner en de chauffeur ook.
 3. Vul **Gewenste datum** in en kies een **Tijdvak**. Kies **Anders (eigen venster)** als je een eigen tijd wilt; vul dan **Venster van** en **tot** in.
 4. Zet **Prioriteit** op **Urgent (storing/spoed)** als het echt spoed is. Alleen dan ziet de planner de rit als urgent.
 5. Kies het **Depot** en vul eventueel het **Contractnummer** in.

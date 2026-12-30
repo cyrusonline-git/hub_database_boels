@@ -22,6 +22,17 @@ Open de tegel **Transportplanner** in Boels CORE. Heb je meerdere rollen, kies d
 5. In de tabel zie je per rit de kilometers, **Kosten**, **Omzet**, **Winst**, het doorbelaste bedrag en de wachttijd.
 6. Klik op een rit om hem te openen.
 
+## Notities bij een rit
+
+Ben je nog met een rit bezig of staat er een vraag uit? Leg dat vast bij de rit.
+
+1. Klik op **Administratie** en zoek de rit.
+2. Klik achter in de regel op het **tekstwolkje**.
+3. Typ je notitie en klik op **Notitie toevoegen**. Je naam en de tijd komen er vanzelf bij.
+4. Is het opgelost? Open het wolkje en klik op **Afgehandeld**. De notitie blijft bewaard; met **Heropenen** zet je hem weer open.
+
+Een **geel wolkje met een aantal** betekent dat er nog iets openstaat. Kies boven de lijst **Alleen open notities** om alleen die ritten te zien. Notities zijn alleen zichtbaar voor administratie, beheerders en managers.
+
 ## Doorbelasting bevestigen
 
 1. Open de rit.
