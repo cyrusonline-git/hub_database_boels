@@ -34,8 +34,8 @@ De rit krijgt de status **Aangevraagd** en staat meteen bij **Te plannen** op he
 ## Een bon inlezen (sneller invullen)
 
 1. Klik in het blok **Materieel / artikelen** op **Bon uploaden (PDF)**.
-2. Kies de PDF van de bon.
-3. De app vult klant, contactpersoon, contractnummer, postcode en huisnummer in, en zet de artikelen uit de bon in een uitklapbare lijst.
+2. Kies de PDF van de bon: de **afleverbon (pickinglist)** of de **ophaalbon** uit InspHire. De app herkent zelf welke het is; bij een ophaalbon springt de aanvraag op **Ophalen**.
+3. De app vult klant, contactpersoon, contractnummer, datum en adres in, en zet de artikelen van alle pagina's in een uitklapbare lijst. Klopt de postcode op de bon niet bij het adres, dan past de app hem aan en zie je daar een melding van.
 4. Controleer alle gegevens en vul aan wat ontbreekt, zoals het transportmiddel.
 5. Klik op **Aanvraag indienen**.
 
