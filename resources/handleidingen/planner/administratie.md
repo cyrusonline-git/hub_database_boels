@@ -43,6 +43,19 @@ Een **geel wolkje met een aantal** betekent dat er nog iets openstaat. Kies bove
 
 De rit staat nu op **bevestigd** en verhuist naar het tabblad **Doorbelast**. In de tijdlijn van de rit staat wie het heeft bevestigd.
 
+## Facturen van de transporteur controleren
+
+Op **Facturatie inhuur** controleer je of De Jong Transport de juiste ritten en bedragen factureert.
+
+1. Klik op **Facturatie inhuur** en dan op **Factuur uploaden (PDF)**.
+2. De app zoekt elke rit op contractnummer en laad- of losdatum en vergelijkt het bedrag met de afspraak op de inhuuropdracht, of anders met de tarieventabel.
+3. Bij **Verschil zit in** zie je de oorzaak: extra laad- of loskosten, wachturen, dieseltoeslag, vrachtwagenheffing of de ritprijs. Open **Factuurregels en vergelijking** voor de details.
+4. Klik op **Akkoord**, of op **Afkeuren** en vul een reden in. Met **Alles wat klopt akkoord** doe je de kloppende ritten in één keer.
+5. **Geen rit gevonden** of **Datum wijkt af**? Klik op **Rit koppelen** en kies de juiste rit.
+6. Klik op **Afwijkingen** voor een lijst die je naar de transporteur kunt sturen. De app verstuurt zelf niets.
+
+Bij akkoord wordt het factuurbedrag de werkelijke kosten van de rit. Met **terugzetten** draai je dat terug. Bij extra kosten zie je ook of ze al aan de klant zijn doorbelast. Op het tabblad **Nog niet gefactureerd** staan inhuurritten waar nog geen factuur van is.
+
 ## Het tarief opnieuw berekenen
 
 Het tarief hoort bij het transportmiddel dat de binnendienst bij de aanvraag koos, niet bij de wagen die werd ingezet.
